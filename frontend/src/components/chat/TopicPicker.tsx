@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { useT } from '../../store';
-import { citeTopic, useTopics } from '../../store/topics';
+import { citeTopic } from '../../store/topics';
 import type { Topic } from '../../topics';
 import { topicMatches, topicQuery } from './topicQuery';
 import './topicPicker.css';
@@ -12,10 +12,9 @@ interface Trigger {
   query: string;
 }
 
-/** The textarea keeps focus while choosing. Opening from the button never edits the draft. */
-export function useTopicPicker(agent: string, session: string, text: string, area: RefObject<HTMLTextAreaElement | null>) {
+/** The textarea keeps focus while choosing a topic after a typed hash. */
+export function useTopicPicker(topics: readonly Topic[], text: string, area: RefObject<HTMLTextAreaElement | null>) {
   const t = useT();
-  const topics = useTopics(agent, session);
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
   const [trigger, setTrigger] = useState<Trigger>();
@@ -36,18 +35,6 @@ export function useTopicPicker(agent: string, session: string, text: string, are
     if (!topics.length) return;
     const hit = topicQuery(el.value, el.selectionStart);
     setTrigger(hit && { ...hit, text: el.value });
-    setPick(0);
-  };
-
-  const toggle = () => {
-    const el = area.current;
-    if (!el) return;
-    el.focus();
-    if (active) return close();
-    const end = el.selectionEnd;
-    const hit = topicQuery(text, end) ?? { start: end, end, query: '' };
-    el.setSelectionRange(end, end);
-    setTrigger({ ...hit, text });
     setPick(0);
   };
 
@@ -77,15 +64,6 @@ export function useTopicPicker(agent: string, session: string, text: string, are
     return true;
   };
 
-  const button = topics.length > 0 && (
-    <button
-      type="button" className="icon-btn topic-trigger" data-action="topic-picker"
-      aria-label={t('topicReference')} title={t('topicReference') + ' (#)'} aria-haspopup="listbox"
-      aria-expanded={!!active} aria-controls={active ? id : undefined}
-      onMouseDown={(e) => e.preventDefault()} onClick={toggle}
-    >#</button>
-  );
-
   const menu = active && (
     <div
       ref={list} className="slash topic-picker" id={id} role="listbox"
@@ -112,7 +90,7 @@ export function useTopicPicker(agent: string, session: string, text: string, are
     if (active?.text === el.value && (el.selectionStart !== active.end || el.selectionEnd !== active.end)) close();
   };
   return {
-    button, menu, change, keyDown, close, select,
+    menu, change, keyDown, close, select,
     controls: active ? id : undefined,
     descendant: chosen >= 0 ? id + '-' + chosen : undefined,
   };

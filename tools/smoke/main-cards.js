@@ -89,6 +89,8 @@
       const pick = () => one('.topic-picker [role=option]');
       const key = (key) => box.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
       const release = await until('the earlier topic', () => row('Spark 发版'));
+      expect(box.placeholder.includes('#') && box.placeholder.includes('/') && !one('.composer-bar [data-action="topic-picker"]'),
+        'topics: the message hint offers # alongside / without a separate toolbar button');
       expect(!!row('Portal 登录'), 'topics: switching projects leaves both topics in the second column');
       release.click();
       await until('the selected reference', () => refs().length === 1);

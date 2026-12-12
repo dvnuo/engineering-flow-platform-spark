@@ -125,6 +125,7 @@ export const hans = {
   greeting: '今天想做点什么？',
   greetingSub: '在 {agent} 里工作，项目文件夹是 {folder}',
   placeholder: '给 {agent} 发消息，输入 / 使用命令和技能',
+  placeholderTopics: '给 {agent} 发消息，输入 # 引用话题，或输入 / 使用命令和技能',
   placeholderNoAgent: '先在左边选择或新建一个助手',
   send: '发送',
   stopTurn: '停止生成',

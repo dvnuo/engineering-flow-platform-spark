@@ -127,6 +127,7 @@ export const hant: typeof hans = {
   greeting: '今天想做些甚麼？',
   greetingSub: '在 {agent} 裏工作，項目資料夾是 {folder}',
   placeholder: '傳訊息給 {agent}，輸入 / 使用指令和技能',
+  placeholderTopics: '傳訊息給 {agent}，輸入 # 引用話題，或輸入 / 使用指令和技能',
   placeholderNoAgent: '先在左邊選擇或新增一個助手',
   send: '傳送',
   stopTurn: '停止生成',
