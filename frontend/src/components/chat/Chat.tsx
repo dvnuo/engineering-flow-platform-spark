@@ -32,8 +32,8 @@ import { previewClick } from '../panel/Preview';
 import { stateLabel } from '../agents/Sidebar';
 import { shownName, whoIs } from '../../names';
 import { DiffView, Markdown, Reasoning, TodoCard, ToolRow, useToolLabel, WorkGroup } from './Tools';
-import { ProposalCard, ScheduleEndedRow, ScheduleNote, useProposals } from '../schedules/Proposal';
-import { endNotes, planTurns, withoutMarker, type RunEvent } from '../../scheduleNotes';
+import { FollowUps, ProposalCard, useProposals } from '../schedules/Proposal';
+import { planTurns, withoutMarker, type RunEvent } from '../../scheduleNotes';
 import { ConnectorNote, ConnectorProposalCard, useConnectorProposals } from '../connectors/Proposal';
 import { errandEvent, errandRuns } from '../../errandEvents';
 import { errandDoing } from '../../errandDoing';
@@ -461,9 +461,8 @@ function Thread({ chat, agent, revert }: { chat: Chat; agent: AgentView; revert:
       fallbackText: latestPlan.fallbackText,
     });
   }, [agent.name, session, latestPlan?.key, chat.loaded]); // eslint-disable-line react-hooks/exhaustive-deps
-  // A schedule proposed here that ended is a row at the time it ended, among the turns; a scheduled run's message is
-  // an event, and a watch's checks that found it still waiting fold into one row.
-  const plan = planTurns(turns, chat.loaded ? proposals : [], schedules?.filter((s) => s.agent === agent.name));
+  // A scheduled run stays in the conversation after its schedule is removed.
+  const plan = planTurns(turns, schedules?.filter((s) => s.agent === agent.name));
   const editable = agent.sandbox !== 'missing';
   // A copy from a reply holds its turn and ends before what came next: the
   // next message, shown or undone; none when the turn is the last.
@@ -490,7 +489,6 @@ function Thread({ chat, agent, revert }: { chat: Chat; agent: AgentView; revert:
             </div>
           )}
           {plan.items.map((item) => {
-            if (item.kind === 'ended') return <ScheduleEndedRow key={`ended-${item.schedule.id}`} schedule={item.schedule} />;
             const turnView = (i: number) => {
               const turn = turns[i];
               // A message on its way starts a turn of its own; the one before it is over.
@@ -525,7 +523,8 @@ function Thread({ chat, agent, revert }: { chat: Chat; agent: AgentView; revert:
           {chat.permissions.map((p) => <PermissionCard key={p.id} permission={p} />)}
           {errandsWaiting.map((e) => <ErrandWaits key={e.id} errand={e} />)}
           {/* A schedule the assistant proposed here waits for the member too, once the turn is over. */}
-          {!chat.busy && endNotes(proposals).map((s) => (s.proposed ? <ProposalCard key={s.id} schedule={s} /> : <ScheduleNote key={s.id} schedule={s} />))}
+          {!chat.busy && proposals.filter((s) => s.proposed).map((s) => <ProposalCard key={s.id} schedule={s} />)}
+          <FollowUps schedules={proposals} busy={chat.busy} />
           {/* And a change to a connector that it proposed here; its card, once shown, stays while a turn runs. */}
           {changes.map((c) => (c.state === 'proposed'
             ? (!chat.busy || cardsShown.has(c.id)) && <ConnectorProposalCard key={c.id} proposal={c} turn={chat.busy} />

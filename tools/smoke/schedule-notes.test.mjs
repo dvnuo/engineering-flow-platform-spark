@@ -4,53 +4,71 @@ import { test } from 'node:test';
 import { en } from '../../frontend/src/i18n/en.ts';
 import { hans } from '../../frontend/src/i18n/zh-Hans.ts';
 import { hant } from '../../frontend/src/i18n/zh-Hant-HK.ts';
-import { endedKey, endNotes, placeEnded, planTurns, runEvents, shownAs, verdict, withoutMarker } from '../../frontend/src/scheduleNotes.ts';
+import { followUps, planTurns, runEvents, shownAs, verdict, withoutMarker } from '../../frontend/src/scheduleNotes.ts';
 
 const at = (hhmm) => Date.parse(`2026-12-10T${hhmm}:00+08:00`);
-const sch = (id, more) => ({ id, name: id, on: false, proposed: false, ...more });
+const sch = (id, more) => ({ id, name: id, on: false, proposed: false, runs: [], ...more });
+const once = (outcome, why) => sch('once', { ended: new Date(at('09:00')).toISOString(), endedWhy: 'once', runs: [{ id: 'first', outcome, why }] });
 
-const proposed = sch('proposed', { proposed: true });
-const on = sch('on', { on: true });
-const paused = sch('paused');
-const done = sch('done', { ended: new Date(at('10:30')).toISOString(), endedWhy: 'done' });
-const once = sch('once', { ended: new Date(at('09:00')).toISOString(), endedWhy: 'once' });
-const limit = sch('limit', { ended: new Date(at('12:00')).toISOString(), endedWhy: 'limit' });
-
-test('each schedule shows as proposed, on, paused or ended', () => {
+test('no completed or paused lines accumulate below the conversation', () => {
+  const proposed = sch('proposed', { proposed: true });
+  const active = sch('on', { on: true });
+  const paused = sch('paused');
+  const done = sch('done', { ended: new Date(at('10:30')).toISOString(), endedWhy: 'done' });
   assert.equal(shownAs(proposed), 'proposed');
-  assert.equal(shownAs(on), 'on');
+  assert.equal(shownAs(active), 'active');
   assert.equal(shownAs(paused), 'paused');
-  assert.equal(shownAs(done), 'ended');
-  // Saved before Spark said why: off with no reason is paused.
-  assert.equal(shownAs(sch('old', { ended: '' })), 'paused');
-  // A proposal again after it ended is a proposal.
+  assert.equal(shownAs(done), 'completed');
+  assert.equal(shownAs(once('done')), 'completed');
   assert.equal(shownAs({ ...done, proposed: true }), 'proposed');
+  assert.equal(shownAs({ ...done, on: true }), 'active');
+  const resolved = [proposed, done, paused, ...Array.from({ length: 50 }, () => once('done'))];
+  assert.deepEqual(followUps(resolved, new Set()), { active: [], attention: [] });
+  assert.deepEqual(followUps([...resolved, active], new Set()), { active: [active], attention: [] });
 });
 
-test('the end of the conversation keeps proposals and what is on or paused, in order', () => {
-  assert.deepEqual(endNotes([proposed, done, on, once, paused, limit]).map((s) => s.id), ['proposed', 'on', 'paused']);
+test('a once schedule is off when due but its run may still be working or waiting', () => {
+  for (const outcome of ['running', 'waiting']) {
+    const s = once(outcome);
+    assert.equal(shownAs(s), 'active');
+    s.runs.unshift({ id: 'later', outcome: 'skipped' });
+    assert.equal(shownAs(s), 'active');
+  }
+  for (const outcome of ['failed', 'missed', 'skipped', 'stopped']) assert.equal(shownAs(once(outcome)), 'attention');
+  assert.equal(shownAs(once('stopped', 'off')), 'paused');
+  assert.equal(shownAs(sch('watch', { endedWhy: 'limit' })), 'attention');
+  assert.equal(shownAs(sch('watch', { runs: [{ outcome: 'failed' }] })), 'attention');
 });
 
-test('an ended schedule is placed among the turns by the time it ended', () => {
-  const starts = [at('08:00'), at('10:00'), at('11:00')];
-  const slots = placeEnded([limit, on, done, paused, once], starts);
-  assert.equal(slots.length, 4);
-  assert.deepEqual(slots.map((s) => s.map((x) => x.id)), [[], ['once'], ['done'], ['limit']]);
-  // Before the first turn, and several in one place by time.
-  const early = sch('early', { ended: new Date(at('07:00')).toISOString(), endedWhy: 'once' });
-  assert.deepEqual(placeEnded([done, early, once], [at('08:00'), at('11:00')]).map((s) => s.map((x) => x.id)), [['early'], ['once', 'done'], []]);
-  // No turns loaded: all after; a time that does not read goes last.
-  const odd = sch('odd', { ended: 'not a time', endedWhy: 'done' });
-  assert.deepEqual(placeEnded([odd, done], []).map((s) => s.map((x) => x.id)), [['done', 'odd']]);
+test('rescheduling a failed run does not offer to run the new schedule immediately', () => {
+  const s = once('failed');
+  s.runs[0].started = new Date(at('09:00')).toISOString();
+  s.last = new Date(at('10:00')).toISOString();
+  delete s.ended;
+  delete s.endedWhy;
+  assert.equal(shownAs(s), 'paused');
+  s.on = true;
+  assert.deepEqual(followUps([s], new Set()), { active: [s], attention: [] });
+  s.runs[0].started = s.last;
+  assert.equal(shownAs(s), 'attention');
 });
 
-test('the words of each row and the paused line are there in each language', () => {
+test('dismissal is per run and an enabled recurring schedule stays visible', () => {
+  const issue = once('failed');
+  const recurring = sch('daily', { on: true, runs: [{ id: 'daily-1', outcome: 'failed' }] });
+  const list = [issue, recurring];
+  assert.deepEqual(followUps(list, new Set()), { active: [], attention: list });
+  const dismissed = new Set(['first', 'daily-1']);
+  assert.deepEqual(followUps(list, dismissed), { active: [recurring], attention: [] });
+  issue.runs.unshift({ id: 'second', outcome: 'failed' });
+  assert.deepEqual(followUps(list, dismissed), { active: [recurring], attention: [issue] });
+});
+
+test('the summary, exception controls and run events are translated', () => {
   for (const words of [en, hans, hant]) {
-    for (const key of [...Object.values(endedKey), 'schedulePaused', 'scheduleResume', 'scheduleRunEvent', 'scheduleRunsFolded']) {
-      assert.ok(words[key], key);
-    }
-    for (const key of Object.values(endedKey)) assert.match(words[key], /\{name\}.*\{at\}/s, key);
-    assert.match(words.schedulePaused, /\{name\}.*\{when\}/s);
+    for (const key of ['followUpsActive', 'followUpsAttention', 'schedulesCompleted']) assert.match(words[key], /\{count\}/, key);
+    for (const key of ['followUpsDismiss', 'scheduleRunEvent', 'scheduleRunsFolded']) assert.ok(words[key], key);
+    assert.doesNotMatch(words.scheduleRunsFolded, /still waiting|仍在等待/i);
   }
 });
 
@@ -71,9 +89,9 @@ const turn = (words, reply, mark) => {
 const mark = { id: 'sch_490', run: 'run_1', name: 'release-build #490' };
 const run = (reply, first = false) => turn(first ? prompt(mark.name) : again, reply, mark);
 const waiting = '[WAITING] Still building.';
-const shape = (items) => items.map((x) => (x.kind === 'turn' ? x.index : x.kind === 'fold' ? x.indexes : `ended:${x.schedule.id}`));
+const shape = (items) => items.map((x) => (x.kind === 'turn' ? x.index : x.indexes));
 
-test('a watch\'s checks still waiting fold; done, news, the member and an ended row break the fold', () => {
+test('a watch\'s checks still waiting fold; the final reply remains after the schedule is removed', () => {
   clock = at('09:00');
   const turns = [
     turn('Watch build #490 for me.', 'Proposed.'),
@@ -84,8 +102,9 @@ test('a watch\'s checks still waiting fold; done, news, the member and an ended 
     turn('Thanks.', 'You are welcome.'),
   ];
   const ended = sch('sch_490', { ended: new Date(turns[7].user.created + 30000).toISOString(), endedWhy: 'done' });
-  const { items, events } = planTurns(turns, [ended], [ended]);
-  assert.deepEqual(shape(items), [0, [1, 2, 3], 4, [5, 6], 7, 'ended:sch_490', 8]);
+  const { items, events } = planTurns(turns, [ended]);
+  assert.deepEqual(shape(items), [0, [1, 2, 3], 4, [5, 6], 7, 8]);
+  assert.deepEqual(planTurns(turns, []), { items, events });
   assert.deepEqual(events.map((e) => e?.n), [undefined, 1, 2, 3, 4, 5, 6, 7, undefined]);
   assert.equal(events[1].name, 'release-build #490');
   assert.equal(events[1].text, prompt(mark.name));
@@ -93,21 +112,18 @@ test('a watch\'s checks still waiting fold; done, news, the member and an ended 
   assert.equal(verdict('No marker here.'), '');
 });
 
-test('the latest check of a watch still going stays shown; one ended row closes the sequence', () => {
+test('the latest check of a watch still going stays shown; completed checks fold', () => {
   clock = at('09:00');
   const turns = [run(waiting, true), run(waiting), run(waiting)];
   const on = sch('sch_490', { on: true, runs: [{ outcome: 'running' }] });
-  assert.deepEqual(shape(planTurns(turns, [], [on]).items), [[0, 1], 2]);
+  assert.deepEqual(shape(planTurns(turns, [on]).items), [[0, 1], 2]);
   // A skipped due time goes ahead of a run that still waits for the member.
   const skipped = sch('sch_490', { on: false, runs: [{ outcome: 'skipped' }, { outcome: 'waiting' }] });
-  assert.deepEqual(shape(planTurns(turns, [], [skipped]).items), [[0, 1], 2]);
+  assert.deepEqual(shape(planTurns(turns, [skipped]).items), [[0, 1], 2]);
   // Not known (a conversation's own window): the latest stays shown.
-  assert.deepEqual(shape(planTurns(turns, [], undefined).items), [[0, 1], 2]);
+  assert.deepEqual(shape(planTurns(turns, undefined).items), [[0, 1], 2]);
   // Over (or gone), the last one folds too.
-  assert.deepEqual(shape(planTurns(turns, [], []).items), [[0, 1, 2]]);
-  // An ended row between two checks parts them.
-  const mid = sch('other', { ended: new Date(turns[1].user.created + 1000).toISOString(), endedWhy: 'once' });
-  assert.deepEqual(shape(planTurns(turns, [mid], []).items), [[0, 1], 'ended:other', 2]);
+  assert.deepEqual(shape(planTurns(turns, []).items), [[0, 1, 2]]);
 });
 
 test('a run sent before Spark marked them is told by its text, in each language', () => {
@@ -143,7 +159,7 @@ test('the member\'s own words that look like a run are theirs', () => {
 test('a fold is broken by the member\'s own message between the checks', () => {
   clock = at('09:00');
   const turns = [run(waiting, true), run(waiting), turn('Any news?', 'Not yet.'), run(waiting), run(waiting)];
-  assert.deepEqual(shape(planTurns(turns, [], []).items), [[0, 1], 2, [3, 4]]);
+  assert.deepEqual(shape(planTurns(turns, []).items), [[0, 1], 2, [3, 4]]);
 });
 
 test('a check\'s reply is shown without its mark, and the stored text keeps it', () => {

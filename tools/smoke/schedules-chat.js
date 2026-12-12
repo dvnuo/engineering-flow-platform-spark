@@ -68,7 +68,10 @@
     nav('agents');
     const confirm = await until('the card again', () => one('[data-action="proposal-confirm"]'));
     confirm.click();
-    const note = await until('the line in place of the card', () => one('[data-schedule-note]'));
+    const summary = await until('follow-ups in place of the card', () => one('[data-action="toggle-follow-ups"]'));
+    expect(summary.getAttribute('aria-expanded') === 'false' && !one('[data-schedule-note]'), 'collapsed by default');
+    summary.click();
+    const note = await until('the confirmed schedule', () => one('[data-schedule-note="' + p.id + '"]'));
     const on = (await mine())[0];
     await report('confirmed: on=' + on.on + ' proposed=' + on.proposed + ' next=' + on.next + ' | line: ' + note.innerText.replace(/\n/g, ' '));
     expect(on.on && !on.proposed && !one('[data-proposal]'), 'on, and no card');
@@ -81,7 +84,7 @@
     const sessions = (await app.ListSessions('demo-project')).sessions.length;
     await report('run: ' + run.outcome + ' in the same conversation=' + (run.session === on.session) + ' | sent: ' + sent.replace(/\n/g, ' / ').slice(-90) + ' | conversations: ' + sessions);
     expect(run.outcome === 'done' && run.session === on.session && /（由定时任务「|\(Sent by the schedule “/.test(sent), 'a run that replies in its conversation, saying who sent it');
-    await until('the reply in view', () => all('.msg.user').some((m) => /由定时任务|Sent by the schedule/.test(m.innerText)));
+    await until('the run in view', () => one('[data-schedule-run="' + on.id + '"]'));
     await shot('3-run-here');
     await report('PASSED');
   } catch (e) {

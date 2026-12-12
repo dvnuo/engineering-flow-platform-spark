@@ -161,6 +161,10 @@ func (s *Store) SaveSettings(settings Settings) error {
 func (s *Store) Agents() []Agent {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.agentsLocked()
+}
+
+func (s *Store) agentsLocked() []Agent {
 	agents := []Agent{}
 	_ = s.read("agents.json", &agents)
 	return agents
@@ -320,15 +324,16 @@ func (s *Store) UpdateSchedule(id string, change func(*schedule.Schedule) bool) 
 	return schedule.Schedule{}, false, nil
 }
 
-// RemoveSchedules removes the schedules drop picks, in one step, and says
-// how many went.
-func (s *Store) RemoveSchedules(drop func(schedule.Schedule) bool) (int, error) {
+// RemoveSchedules checks the current main assistant and the schedules in
+// one step. Neither can change between the decision and the removal.
+func (s *Store) RemoveSchedules(drop func(schedule.Schedule, Agent) bool) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	main, _ := s.mainLocked()
 	list := s.schedulesLocked()
 	kept := list[:0]
 	for _, one := range list {
-		if !drop(one) {
+		if !drop(one, main) {
 			kept = append(kept, one)
 		}
 	}

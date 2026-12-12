@@ -143,7 +143,13 @@ func (s *Store) SetMain(name, session string) (ok bool, err error) {
 
 // Main is the main assistant; ok is false when there is none.
 func (s *Store) Main() (Agent, bool) {
-	for _, a := range s.Agents() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.mainLocked()
+}
+
+func (s *Store) mainLocked() (Agent, bool) {
+	for _, a := range s.agentsLocked() {
 		if a.Main {
 			return a, true
 		}
