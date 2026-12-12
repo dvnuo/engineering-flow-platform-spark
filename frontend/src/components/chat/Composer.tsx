@@ -9,6 +9,7 @@ import { levelOf, ownRules, setLevel } from '../../store';
 import { useChatLook } from '../../chatlook';
 import { newPaste, PASTE_THRESHOLD } from '../../pastedText';
 import { mergeQuotes } from '../../quotes';
+import { readTopicQuote } from '../../topics';
 import { isMac } from '../../platform';
 import type { Key } from '../../i18n';
 import { LEVELS, type Level } from '../../api';
@@ -17,6 +18,7 @@ import { Menu, type MenuItem } from '../Common';
 import { ComposerFile } from './Images';
 import { PasteChip, pasteLabel } from './PastedText';
 import { Quoted } from './Quote';
+import { useTopicPicker } from './TopicPicker';
 import { changedEnd, useUndoStep } from './typing';
 import { useAutoHeight } from './autoHeight';
 import { shownName } from '../../names';
@@ -126,6 +128,7 @@ export function Composer({ agent, chat, session }: { agent: AgentView; chat: Cha
   const [menuOff, setMenuOff] = useState(false); // the user closed the slash menu with Escape
   const single = useStore((s) => s.single !== null);
   const area = useAutoHeight(text, 260, useChatLook());
+  const topic = useTopicPicker(agent.name, session, text, area);
   const commands = useStore((s) => s.commands[agent.name]) ?? noCommands;
   const models = useStore((s) => s.models[agent.name]);
   // The thinking levels of the model a message goes to, and the one it goes with.
@@ -218,7 +221,8 @@ export function Composer({ agent, chat, session }: { agent: AgentView; chat: Cha
     area.current?.focus();
   };
 
-  const canSend = (text.trim().length > 0 || files.length > 0 || pastes.length > 0 || quotes.length > 0) && agent.sandbox !== 'missing';
+  // A recalled topic is background for a request, never a request on its own.
+  const canSend = (text.trim().length > 0 || files.length > 0 || pastes.length > 0 || quotes.some((q) => !readTopicQuote(q))) && agent.sandbox !== 'missing';
 
   // A message waits for the turn that runs, but not for one that itself waits
   // for the member (a permission, a question): there it would wait for ever.
@@ -271,6 +275,7 @@ export function Composer({ agent, chat, session }: { agent: AgentView; chat: Cha
     const letter = e.key.toLowerCase();
     if (mod && !e.altKey && (letter === 'z' || (!isMac && letter === 'y'))) {
       e.preventDefault();
+      topic.close();
       const was = current().text;
       if (!undoDraft(key, e.shiftKey || letter === 'y')) return;
       const now = current().text;
@@ -281,6 +286,7 @@ export function Composer({ agent, chat, session }: { agent: AgentView; chat: Cha
       }
       return;
     }
+    if (topic.keyDown(e)) return;
     if (e.key === 'Escape' && !menuOpen && chat.busy) {
       e.preventDefault();
       void abort();
@@ -466,6 +472,7 @@ export function Composer({ agent, chat, session }: { agent: AgentView; chat: Cha
 
   return (
     <div className="composer-wrap">
+      {topic.menu}
       {menuOpen && (
         <div className="slash" role="listbox" aria-label={t('slashCommands')}>
           {matches.map((c, i) => (
@@ -525,16 +532,23 @@ export function Composer({ agent, chat, session }: { agent: AgentView; chat: Cha
         <textarea
           ref={area} rows={1} value={text} spellCheck={false}
           placeholder={waits ? t('placeholderBusy', { keys: nowKeys }) : t('placeholder', { agent: shownName(agent) })}
-          onChange={(e) => change(e.target.value)}
+          aria-controls={topic.controls} aria-activedescendant={topic.descendant}
+          onChange={(e) => {
+            change(e.target.value);
+            if (!(e.nativeEvent as InputEvent).isComposing) topic.change(e.currentTarget);
+          }}
+          onSelect={(e) => topic.select(e.currentTarget)}
+          onBlur={topic.close}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
-          onCompositionStart={step.onCompositionStart}
-          onCompositionEnd={step.onCompositionEnd}
+          onCompositionStart={() => { step.onCompositionStart(); topic.close(); }}
+          onCompositionEnd={(e) => { step.onCompositionEnd(); topic.change(e.currentTarget); }}
         />
         <div className="composer-bar">
           <Menu items={plus} className="icon-btn plus-btn" up title={t('attach')} disabled={copying}>
             <IconPlus />
           </Menu>
+          {!menuOpen && topic.button}
           {copying && <span className="composer-note">{t('attachCopying')}</span>}
           <span className="grow" />
           {chat.busy && canSend && (

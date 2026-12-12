@@ -1,0 +1,5 @@
+.composer-bar .topic-trigger { font: 500 18px var(--mono); }
+.composer-bar .topic-trigger[aria-expanded="true"] { color: var(--text); background: var(--hover); }
+.slash.topic-picker { max-height: min(280px, 36vh); }
+.topic-picker .slash-item { flex-direction: column; align-items: stretch; gap: 2px; }
+.topic-picker .slash-name { font-family: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

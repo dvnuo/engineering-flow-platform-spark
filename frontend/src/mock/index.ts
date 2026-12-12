@@ -38,6 +38,7 @@ import { demoDiagnostics, withLog } from './diagnostics';
 import { mockForms } from './forms';
 import { splitPastes } from '../pastedText';
 import { splitQuotes } from '../quotes';
+import { readTopicQuote } from '../topics';
 import { checkTitle, newName, sameName, shownName, trimSpace } from '../names';
 import { assistantTypes, checkKit, kitStatus, kitView, mockList, mockSources } from './kit';
 import { samplePage, trialPage } from './pages';
@@ -448,6 +449,14 @@ function handOver(main: string, to: string, title: string, brief: string): Erran
   return errand;
 }
 
+// Keep the original references in the transcript, but never let a historical
+// command trigger the stand-in's scripted actions or appear as today's request.
+function currentRequest(text: string): string {
+  if (!text.includes('[Spark topic ')) return text;
+  const parts = splitQuotes(splitPastes(text).text);
+  return parts.quotes.some(readTopicQuote) ? parts.text : text;
+}
+
 async function turn(agent: string, c: Conversation, text: string, model: string, effort = '', mode: 'plan' | 'build' = 'build') {
   const sessionId = c.session.id;
   c.busy = true;
@@ -459,6 +468,7 @@ async function turn(agent: string, c: Conversation, text: string, model: string,
   c.messages.push(user);
   emit('chat:message', { agent, sessionId, message: user, order: user.parts.map((p) => p.id) });
   emit('chat:status', { agent, sessionId, busy: true });
+  text = currentRequest(text);
 
   const newReply = (): Message => ({ id: id('msg'), sessionId, role: 'assistant', agent: mode, created: Date.now(), completed: 0, model: model || models.default, variant, parts: [] });
   let reply = newReply();
@@ -1736,7 +1746,7 @@ const mock: Api = {
       const user: Message = { id: id('msg'), sessionId, role: 'user', agent: mode, created: Date.now(), completed: 0, variant: effort || undefined, parts: userParts(text) };
       c.messages.push(user);
       emit('chat:message', { agent, sessionId, message: user, order: user.parts.map((p) => p.id) });
-      c.steer = [...(c.steer ?? []), text];
+      c.steer = [...(c.steer ?? []), currentRequest(text)];
       return;
     }
     void turn(agent, c, text, model, effort, mode);

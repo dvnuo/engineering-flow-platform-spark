@@ -22,6 +22,7 @@ import { Quoted, QuoteSelection } from './Quote';
 import { PasteChip } from './PastedText';
 import { withoutFrames } from '../../pastedText';
 import { mergeQuotes } from '../../quotes';
+import { readTopicQuote } from '../../topics';
 import { FindBar, type FindStart } from './Find';
 import { Attached, FileChip } from './Images';
 import { SidePanel } from '../panel/Panel';
@@ -829,7 +830,7 @@ function EditBox(props: { agent: string; initial: string; files: Attachment[]; o
     el?.setSelectionRange(el.value.length, el.value.length);
   }, []);
 
-  const canSend = (text.trim().length > 0 || props.files.length > 0 || pastes.length > 0 || quotes.length > 0) && !sending;
+  const canSend = (text.trim().length > 0 || props.files.length > 0 || pastes.length > 0 || quotes.some((q) => !readTopicQuote(q))) && !sending;
   const submit = async () => {
     if (!canSend) return;
     setSending(true);

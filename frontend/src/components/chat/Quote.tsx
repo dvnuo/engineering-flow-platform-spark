@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { chatKey, emptyDraft, getState, setDraft, focusComposer, useStore, useT } from '../../store';
 import { IconQuote, IconX } from '../../icons';
 import { withQuote } from '../../quotes';
+import { readTopicQuote } from '../../topics';
 import { responseSelection } from './responseSelection';
 
 /**
@@ -10,6 +11,40 @@ import { responseSelection } from './responseSelection';
  * they can be taken off.
  */
 export function Quoted({ text, onRemove }: { text: string; onRemove?: () => void }) {
+  const topic = readTopicQuote(text);
+  if (topic) return <TopicQuote text={text} title={topic.title} onRemove={onRemove} />;
+  return <Words text={text} onRemove={onRemove} />;
+}
+
+/** A topic travels as one quote, including through the queue and edit box.
+ * Let the member inspect the exact excerpts before sending them. */
+function TopicQuote({ text, title, onRemove }: { text: string; title: string; onRemove?: () => void }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const history = text.slice(text.indexOf('\n') + 1);
+  const last = history.slice(history.lastIndexOf('\n') + 1).replace(/^\[[^\]]+\] /, '');
+  return (
+    <div className={`quoted topic-quote${open ? ' open' : ''}`} data-quoted="" data-topic-quote="">
+      <button
+        type="button" className="quoted-text" aria-expanded={open}
+        title={t(open ? 'quoteLess' : 'quoteMore')} onClick={() => setOpen(!open)}
+      >
+        <span className="topic-quote-head">
+          <strong># {title}</strong>
+          {onRemove && <span>{t('topicThisMessage')}</span>}
+        </span>
+        {open ? history : onRemove && <span className="topic-quote-last">{last}</span>}
+      </button>
+      {onRemove && (
+        <button type="button" className="chip-x" data-action="quote-remove" title={t('topicRemove')} aria-label={t('topicRemove')} onClick={onRemove}>
+          <IconX size={13} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Words({ text, onRemove }: { text: string; onRemove?: () => void }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [more, setMore] = useState(false); // the two lines do not show all of it

@@ -45,6 +45,8 @@ export interface Part {
   todos?: Todo[];
   /** What a subagent the task tool started has done so far. */
   steps?: Step[];
+  /** Set on text Spark sent on behalf of a run or an errand. */
+  by?: string;
   /** On the text of the message Spark sends when an errand ends: which errand, and how it ended. */
   errand?: ErrandMark;
   /** On the text of the message Spark sends for a scheduled run: which schedule and run. */
@@ -98,6 +100,8 @@ export interface Message {
   tokens?: number;
   /** What the conversation took of the model's context window at this reply: everything sent and written, cached included. */
   context?: number;
+  /** Compaction summary standing in for older turns, not a reply to the member. */
+  summary?: boolean;
   parts: Part[];
 }
 

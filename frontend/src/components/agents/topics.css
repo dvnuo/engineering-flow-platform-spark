@@ -1,0 +1,29 @@
+.topics .topics-head { gap: 4px; padding: 7px 4px 3px 8px; color: var(--muted); }
+.topics-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--text); }
+.topics-toggle { display: inline-flex; align-items: center; padding: 2px 4px; border: none; border-radius: 5px; background: none; white-space: nowrap; }
+.topics-toggle:hover { color: var(--text); background: var(--hover); }
+.topics .side-search { margin: 2px 4px 5px; border-color: var(--border); background: var(--surface); }
+.topics .side-search:focus-within { border-color: var(--control); }
+.topics .session-empty { padding: 4px 8px; }
+.topics-list.expanded { max-height: min(42vh, 360px); overflow-y: auto; }
+
+.topic-row { display: flex; align-items: center; gap: 3px; padding-right: 4px; border-radius: 8px; }
+.topic-row:hover, .topic-row:focus-within { background: var(--hover); }
+.topic-row.selected { background: var(--active); }
+.topic-row:hover .row-more, .topic-row:focus-within .row-more { opacity: 1; }
+@media (hover: none) { .topic-row .row-more { opacity: 1; } }
+.topic-reference { flex: 1 1 auto; min-width: 0; display: flex; gap: 5px; padding: 5px 0 5px 6px; border: none; border-radius: 8px; background: none; text-align: left; line-height: 18px; }
+.topic-reference:focus-visible { outline-offset: -2px; }
+.topic-mark { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 18px; flex: none; color: var(--faint); font-weight: 600; }
+.topic-row.selected .topic-mark { color: var(--text); }
+.topic-copy { min-width: 0; }
+.topic-title { display: flex; align-items: center; gap: 5px; font-weight: 500; }
+.topic-title svg { flex: none; color: var(--muted); }
+.topic-summary { display: block; font-size: 12px; line-height: 16px; color: var(--muted); }
+.topic-title > span, .topic-summary, .topic-edit .field > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.topic-edit { padding: 6px 5px; font-size: 12px; text-align: right; }
+.topic-edit .field { margin: 0 0 5px; text-align: left; }
+.topic-edit .field :is(input, select) { padding: 4px 6px; border-radius: 6px; }
+.topic-edit .field small { overflow-wrap: anywhere; color: var(--muted); }
+.topic-edit .btn.small { padding: 3px 7px; font-size: 12px; }

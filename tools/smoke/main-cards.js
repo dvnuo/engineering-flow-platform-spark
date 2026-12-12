@@ -77,6 +77,88 @@
   const lines = () => all('.thread [data-connector-note]');
 
   const checks = {
+    // Run with ?main=1. Start from an empty conversation so the first send
+    // also tests the transition from the unnamed draft to the main session.
+    async topics() {
+      await until('the main assistant to connect', ready);
+      await say('Spark 发版还差什么？');
+      await say('Portal 登录为什么超时？');
+      const row = (title) => all('.topic-row .topic-reference').find((el) => el.querySelector('.topic-title').textContent.includes(title));
+      const box = one('.composer textarea');
+      const refs = () => all('.composer [data-topic-quote]');
+      const pick = () => one('.topic-picker [role=option]');
+      const key = (key) => box.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      const release = await until('the earlier topic', () => row('Spark 发版'));
+      expect(!!row('Portal 登录'), 'topics: switching projects leaves both topics in the second column');
+      release.click();
+      await until('the selected reference', () => refs().length === 1);
+      expect(one('.composer .send').disabled, 'topics: history alone cannot submit a request');
+      fill(box, '继续＃Portal');
+      await until('a full-width hash to find the login topic', () => pick()?.textContent.includes('Portal 登录'));
+      key('Enter');
+      await until('both references', () => refs().length === 2);
+      expect(box.value === '继续', 'topics: confirming removes only the completion');
+      refs().find((el) => el.textContent.includes('Portal 登录')).querySelector('.chip-x').click();
+      await until('only the earlier reference', () => refs().length === 1);
+      const app = window.go.desktop.App;
+      const original = app.SendMessage;
+      const calls = tap('SendMessage');
+      try {
+        key('Enter');
+        await until('a request with history', () => calls.length);
+        const text = calls[0][2];
+        expect(text.includes('Spark 发版还差什么？') && !text.includes('Portal 登录') && text.endsWith('继续'),
+          'topics: only the selected history travels with this request', text);
+        await until('the new turn to finish', idle);
+        expect(!refs().length && !box.value && !!one('.thread [data-topic-quote]'), 'topics: history stays with the sent message only');
+        expect(!row('继续'), 'topics: a cited follow-up does not start another topic');
+        expect(!lastReply()?.textContent.includes('[Spark topic '), 'topics: the stand-in speaks about the new request only');
+      } finally {
+        app.SendMessage = original;
+      }
+    },
+
+    // The separator has to cover the actual border, even after the list changes width.
+    async sidebar() {
+      await until('the main assistant to connect', ready);
+      const pane = one('.pane[data-pane="main"]');
+      const edge = one('.pane-resize');
+      const onBorder = () => document.elementFromPoint(pane.getBoundingClientRect().right, 160) === edge;
+      const key = (key) => edge.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      expect(onBorder(), 'sidebar: the separator can be grabbed on the right edge');
+      const width = pane.offsetWidth;
+      const wider = width < Number(edge.getAttribute('aria-valuemax'));
+      key(wider ? 'ArrowRight' : 'ArrowLeft');
+      await until('the list to resize', () => pane.offsetWidth !== width, 3000);
+      expect(onBorder(), 'sidebar: the separator follows the list');
+      key(wider ? 'ArrowLeft' : 'ArrowRight');
+
+      const { putErrands } = await import('/src/store/main.ts');
+      const { agent: from, agents, errands } = getState();
+      const agent = agents.find((a) => !a.main && a.managed).name;
+      const now = new Date();
+      const stamp = now.toISOString();
+      const row = (id, state, ended) => ({ id, state, ended, agent, from, title: id, started: stamp, sent: stamp, session: '' });
+      const today = Array.from({ length: 16 }, (_, i) => row('done-' + i, 'done', stamp));
+      now.setDate(now.getDate() - 1);
+      const shown = () => all('.errand-group .session.errand').length;
+      const heading = () => one('.errand-group > button.flat');
+      try {
+        putErrands([row('live', 'working'), ...today, row('older', 'failed', now.toISOString())]);
+        await until('ended errands', heading, 3000);
+        expect(heading().querySelector('.group-count').textContent === '17' && shown() === 5, 'sidebar: five today with yesterday folded');
+        one('.errand-group .session-more').click();
+        await until('ten more', () => shown() === 15, 3000);
+        heading().click();
+        await until('the history to fold', () => shown() === 0, 3000);
+        expect(!!one('.pane [data-errand="live"]') && !!one('.pane .side-label button'), 'sidebar: live errands and notes stay visible');
+        heading().click();
+        await until('the short preview again', () => shown() === 5, 3000);
+      } finally {
+        putErrands(errands);
+      }
+    },
+
     // A message Spark sent (an errand's outcome, with the other assistant's
     // reply folded under it, drawn as an event since 0.57.2) is not sent again
     // as the member's: no Regenerate under the reply to it. A message of the
