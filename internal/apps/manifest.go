@@ -120,8 +120,12 @@ func ReadManifest(files fs.FS) (Manifest, error) {
 	if !validName(m.Entry) || !(strings.HasSuffix(lower, ".html") || strings.HasSuffix(lower, ".htm")) {
 		return Manifest{}, fmt.Errorf("%q is not an HTML page of the app's folder", m.Entry)
 	}
-	if _, err := fs.Stat(files, m.Entry); err != nil {
+	entry, err := fs.Stat(files, m.Entry)
+	if err != nil {
 		return Manifest{}, fmt.Errorf("the page %s is not in the folder", m.Entry)
+	}
+	if !entry.Mode().IsRegular() {
+		return Manifest{}, fmt.Errorf("the page %s must be a regular file", m.Entry)
 	}
 	for _, p := range m.Permissions {
 		if !isKnown(p) {

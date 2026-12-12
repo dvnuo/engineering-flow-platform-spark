@@ -8,7 +8,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useAppHost } from '../../apphost';
 import { errorText, type AppOpening } from '../../api';
-import { addToComposer, fail, toast, useStore, useT } from '../../store';
+import { addToComposer, appDraftStatus, fail, keepMaking, openDialog, toast, useStore, useT } from '../../store';
+import { draftLabels } from '../apps/AppMake';
 import {
   allowTrial, clearMarks, clearTrialLogs, dropMark, endTrial, marksPicture, noteMark, setMarking, setTrialFrame, setTrialSlot, trialLogs, trialSlot, trustTrial,
   tryApp, watchTrialLogs, type TrialLog,
@@ -81,6 +82,9 @@ const errorLevels = new Set(['error', 'call']);
 export function TrialTab() {
   const t = useT();
   const trial = useStore((s) => s.trial)!;
+  const draft = useStore((s) => s.making.find((d) => d.agent === trial.agent && d.folder === trial.folder));
+  const status = useStore((s) => draft && appDraftStatus(s, draft));
+  const mayPublish = useStore((s) => s.tools?.signedIn && s.apps.data?.enabled);
   const slot = useRef<HTMLDivElement>(null);
   useEffect(() => {
     setTrialSlot(slot.current);
@@ -97,10 +101,18 @@ export function TrialTab() {
       <div className="preview-head trial-head">
         <div className="preview-name" title={trial.path}>
           <span>{trial.name || trial.path}</span>
-          <span className="preview-size">{trial.path}</span>
+          <span className="preview-size">{status ? t(draftLabels[status]) : trial.path}</span>
         </div>
         <span className="grow" />
         {trial.busy && <Spinner size={13} />}
+        {draft && !draft.problem && !trial.busy && status === 'starter' && (
+          <button type="button" className="btn small" onClick={() => void keepMaking(draft, true)}>{t('appContinue')}</button>
+        )}
+        {draft && !draft.problem && status === 'preview' && mayPublish && trial.opening && !trial.errors && (
+          <button type="button" className="btn small" data-action="trial-publish" onClick={() => openDialog({ kind: 'app-publish', draft })}>
+            {t(draft.appId ? 'appPublishAgain' : 'appPublish')}
+          </button>
+        )}
         <button
           type="button" className={`icon-btn sm${trial.marking ? ' on' : ''}`} title={t('trialMark')} aria-pressed={trial.marking}
           data-action="trial-mark" disabled={!trial.opening} onClick={() => void setMarking(!trial.marking)}
@@ -156,6 +168,7 @@ function TrialErrors() {
   const send = () => {
     const text = `${t('trialErrorsPrompt', { name: trial.name, path: trial.path })}\n\n\`\`\`\n${errors.slice(-30).map(logLine).join('\n')}\n\`\`\``;
     addToComposer(trial.agent, text);
+    toast(t('trialAdded'));
   };
   return (
     <div className="trial-errors" data-errors={errors.length}>
@@ -198,6 +211,7 @@ function TrialMarks() {
       }
       const text = `${t('trialMarksPrompt', { name: trial.name, path: trial.path })}\n\n${lines.join('\n')}${note ? `\n\n${note}` : ''}`;
       addToComposer(trial.agent, text, files);
+      toast(t('trialAdded'));
       await clearMarks();
       await setMarking(false);
     } finally {

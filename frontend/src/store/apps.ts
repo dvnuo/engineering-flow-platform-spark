@@ -1,9 +1,11 @@
 // Spark apps: opened full-page in the Apps view, and made and published here.
 
 import { api, errorText, type AppCard, type AppDraft, type AppList, type AppVisibility, type PublishStep } from '../api';
-import { selectAgent } from './agents';
-import { setDraft } from './composer';
-import { agentOf, chatKey, fail, set, shown, state, t, toast } from './core';
+import { ensureReady, patchAgent, selectAgent } from './agents';
+import { putSession, sendTo } from './chats';
+import { agentOf, chatOf, fail, set, shown, state, t, toast, type State } from './core';
+import { tryDraft } from '../trial';
+import { draftProgress } from './draftChat';
 import { loadApps } from './portal';
 
 // --- Spark apps: open full-page in the Apps view (apphost.ts carries their calls) ---
@@ -13,7 +15,8 @@ export async function runApp(card: AppCard) {
   if (state.opening) return;
   set({ app: card.id, opening: card.id });
   try {
-    const opened = card.local ? await api.AppOpenFolder(card.folder) : await api.AppOpen(card.id);
+    const opened = card.source ? await api.AppOpenSource(card.id)
+      : card.local ? await api.AppOpenFolder(card.folder) : await api.AppOpen(card.id);
     if (opened.ask) {
       set({ dialog: { kind: 'app-allow', app: opened.app } });
       return;
@@ -26,6 +29,46 @@ export async function runApp(card: AppCard) {
   } finally {
     set({ opening: '' });
   }
+}
+
+// A slow read must not undo a later addition or removal.
+let sourceRequest = 0;
+export async function loadSources() {
+  const request = ++sourceRequest;
+  try {
+    const sources = await api.AppSources();
+    if (request === sourceRequest) set({ sources, sourceError: '' });
+  } catch (e) {
+    if (request === sourceRequest) set({ sourceError: errorText(e) });
+  }
+}
+
+function rememberSource(card: AppCard) {
+  sourceRequest++;
+  set({ sources: [card, ...state.sources.filter((a) => a.id !== card.id)], sourceError: '', app: card.id });
+  void loadSources();
+  return card;
+}
+
+export async function addFolderSource() {
+  const card = await api.AppAddFolder();
+  return card.id ? rememberSource(card) : null;
+}
+
+export async function pullGitHubSource(repository: string, ref: string, dir: string) {
+  return rememberSource(await api.AppPullGitHub(repository, ref, dir));
+}
+
+export async function updateSource(id: string) {
+  return rememberSource(await api.AppUpdateSource(id));
+}
+
+export async function removeSource(id: string) {
+  await api.AppRemoveSource(id);
+  if (state.running?.app.id === id) closeApp();
+  sourceRequest++;
+  set({ sources: state.sources.filter((a) => a.id !== id), app: state.app === id ? '' : state.app });
+  void loadSources();
 }
 
 /** Opens an app from a folder on this computer, for its author to try; '' asks for the folder. */
@@ -91,47 +134,98 @@ export async function forgetApp(card: AppCard) {
 
 // --- apps made here: in an assistant's project, then published from Spark (internal/desktop/appmake.go) ---
 
+let makingRequest = 0;
 export async function loadMaking() {
+  const request = ++makingRequest;
   try {
-    set({ making: await api.AppDrafts() });
+    const making = await api.AppDrafts();
+    if (request === makingRequest) set({ making });
   } catch (e) {
     fail(e);
   }
 }
 
-/**
- * Opens a new conversation of an assistant with text waiting in its message
- * box. The main assistant has one conversation: there the text comes after
- * what is being written in it.
- */
-function handTo(agent: string, text: string) {
-  const a = agentOf(state, agent);
-  const main = !!a?.managed && a.main;
-  const session = main ? a.mainSession : '';
-  const key = chatKey(agent, session);
-  // Before it has a conversation, the main assistant's one place to write is its new one.
-  const draft = main ? state.drafts[key] : undefined;
-  setDraft(key, draft ? { ...draft, text: draft.text.trim() ? `${draft.text.trimEnd()}\n\n${text}` : text } : { text, files: [] });
-  selectAgent(agent, session);
-  set({ seed: { nonce: state.seed.nonce + 1 } });
+export function appDraftStatus(s: State, draft: AppDraft) {
+  if (s.startingApps[draft.id]) return 'starting';
+  const agent = agentOf(s, draft.agent);
+  const session = agent?.main ? agent.mainSession : draft.session;
+  const shared = !!agent?.main || s.making.some((d) => d.id !== draft.id && d.agent === draft.agent && d.session === session);
+  return draftProgress(draft, chatOf(s, draft.agent, session || ''), shared);
 }
 
-/** Makes a new app in an assistant's project and hands it to the assistant to write. */
+export function bindDraftChat(id: string, session: string) {
+  if (!state.making.some((d) => d.id === id && d.session !== session)) return;
+  makingRequest++;
+  set({ making: state.making.map((d) => d.id === id ? { ...d, session } : d) });
+}
+
+export function detachDraftChat(agent: string, session: string) {
+  if (!session || !state.making.some((d) => d.agent === agent && d.session === session)) return;
+  makingRequest++;
+  set({ making: state.making.map((d) => d.agent === agent && d.session === session ? { ...d, session: '' } : d) });
+}
+
+/** A new app gets a conversation of its own except on the main assistant.
+ * Never send unrelated text or attachments left in the composer. */
+async function startDraft(draft: AppDraft) {
+  const { agent, id, name } = draft;
+  if (state.startingApps[id]) return;
+  const from = { view: state.view, agent: state.agent, session: state.session, running: state.running };
+  set({ startingApps: { ...state.startingApps, [id]: true } });
+  try {
+    await ensureReady(agent);
+    const created = await api.CreateSession(agent);
+    putSession(agent, created);
+    const session = created.id;
+    if (agentOf(state, agent)?.main) {
+      patchAgent(agent, { mainSession: session });
+      const chat = chatOf(state, agent, session);
+      if (chat.busy || chat.questions.length || chat.permissions.length) {
+        toast(t('appDraftBusy'), 'error');
+        return;
+      }
+    }
+    bindDraftChat(id, session);
+    const stillHere = state.view === from.view && !state.dialog && (state.view === 'apps'
+      ? state.running === from.running
+      : state.agent === from.agent && state.session === from.session && state.trial?.folder === draft.folder);
+    if (stillHere) {
+      selectAgent(agent, session);
+      void tryDraft(agent, draft.folder, draft.path);
+    }
+    const sent = await sendTo(agent, session, t('appNewPrompt', { name, what: draft.description || name }), [], id);
+    if (sent) toast(t('appNewMade', { name, agent: shown(agent) }));
+    else toast(t('appStartFailed'), 'error');
+  } catch (e) {
+    toast(t('appStartFailed') + ' ' + errorText(e), 'error');
+  } finally {
+    const startingApps = { ...state.startingApps };
+    delete startingApps[id];
+    set({ startingApps });
+    void loadMaking();
+  }
+}
+
 export async function makeApp(agent: string, name: string, what: string) {
   const made = await api.AppNew(agent, name, what);
+  makingRequest++;
   set({ making: [made, ...state.making.filter((d) => d.id !== made.id)], dialog: null });
-  handTo(agent, t('appNewPrompt', { path: made.path, what: what.trim() || name.trim() }));
-  toast(t('appNewMade', { name: made.name, agent: shown(agent) }));
+  await startDraft(made);
 }
 
-/** Goes back to the assistant an app is made with, to change it. */
-export function keepMaking(draft: AppDraft) {
-  handTo(draft.agent, t('appContinuePrompt', { path: draft.path, name: draft.name }));
+/** Return to the actual conversation and preview, without sending a second request. */
+export async function keepMaking(draft: AppDraft, start = false) {
+  const status = appDraftStatus(state, draft);
+  if (status === 'starter' && !draft.session && start) return startDraft(draft);
+  if (status === 'starting' && !draft.session) return;
+  selectAgent(draft.agent, draft.session || '');
+  await tryDraft(draft.agent, draft.folder, draft.path);
 }
 
 export async function forgetDraft(draft: AppDraft) {
   try {
     await api.AppDraftForget(draft.id);
+    makingRequest++;
     set({ making: state.making.filter((d) => d.id !== draft.id) });
     toast(t('appDraftForgotten'));
   } catch (e) {

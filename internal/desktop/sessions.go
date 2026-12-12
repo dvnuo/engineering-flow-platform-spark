@@ -77,7 +77,7 @@ func (a *App) DeleteSession(agent, id string) error {
 		return err
 	}
 	a.removeSessionPlan(agent, id)
-	return nil
+	return a.drafts().DetachSession(agent, id)
 }
 
 // SearchChats finds an agent's conversations by their titles and by what was

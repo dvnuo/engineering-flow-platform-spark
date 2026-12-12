@@ -31,7 +31,7 @@ export async function boot() {
   // its conversation, whichever window shows it.
   void loadErrands();
   void loadProposals();
-  // Whether a member is signed in to the Portal decides what the rail offers.
+  // Signing in adds Portal apps and tools to the local features.
   void api.ToolsStatus().then(putTools).catch(() => undefined);
   await refreshAgents();
   if (single) {

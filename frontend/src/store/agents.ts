@@ -71,6 +71,9 @@ export async function connect(name: string) {
     await api.StartAgent(name);
   } catch (e) {
     patchAgent(name, { state: 'error', detail: errorText(e) });
+    const waiting = waiters.get(name) ?? [];
+    waiters.delete(name);
+    waiting.forEach((w) => w.reject(new Error(errorText(e))));
   }
 }
 

@@ -53,6 +53,7 @@ type GitHub struct {
 	releases  map[string][]*release // by owner/name, oldest first
 	calls     []string
 	repos     map[string]*repository // by owner/name in lower case
+	repoSeq   int64
 	blobsSent int
 }
 

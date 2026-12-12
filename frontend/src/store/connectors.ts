@@ -3,7 +3,7 @@
 import { api, errorText, type ConnectorProposal, type Message, type ProxyInput, type ProxyView, type ToolsStatus } from '../api';
 import { proposalRefusal, savedMark, savedStill, type SavedMark } from '../proposals';
 import { chatOf, fail, noListing, set, shown, state, t, toast, type McpOf, type State } from './core';
-import { asked } from './portal';
+import { asked, loadApps } from './portal';
 import { mine } from './windows';
 
 // --- connectors ---
@@ -52,22 +52,20 @@ export async function saveProxy(input: ProxyInput): Promise<ProxyView> {
 
 // --- tools that run on this PC ---
 
-/** Takes the Portal's state in. Apps belong to the sign-in: without it there is nothing of them to show. */
+/** Signing out ends Portal apps. Apps on this computer remain available. */
 export function putTools(tools: ToolsStatus) {
+  const signedIn = state.tools?.signedIn;
   const patch: Partial<State> = { tools };
   if (!tools.signedIn) {
     patch.apps = noListing;
-    if (state.running) {
+    if (state.running && !state.running.app.local) {
       void api.AppClose(state.running.session).catch(() => undefined);
       patch.running = null;
     }
     asked.apps++; // a list still on its way belongs to the sign-in that ended
-    if (state.view === 'apps') {
-      patch.view = 'connectors';
-      patch.connector = 'portal';
-    }
   }
   set(patch);
+  if (tools.signedIn && !signedIn && state.view === 'apps') void loadApps();
 }
 
 export async function loadTools() {

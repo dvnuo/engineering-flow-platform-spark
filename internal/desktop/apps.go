@@ -120,6 +120,11 @@ func (d appDialogs) SaveFile(title, name string) (string, error) {
 
 // AppCard is one app of the Apps view.
 type AppCard struct {
+	Source      string   `json:"source,omitempty"`
+	Repo        string   `json:"repo,omitempty"`
+	Ref         string   `json:"ref,omitempty"`
+	Dir         string   `json:"dir,omitempty"`
+	Problem     string   `json:"problem,omitempty"`
 	ID          string   `json:"id"`
 	Name        string   `json:"name"`
 	Description string   `json:"description"`

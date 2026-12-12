@@ -32,6 +32,7 @@ export {
 } from './connectors';
 export { loadApps } from './portal';
 export { allowApp, closeApp, endPublish, forgetApp, forgetDraft, keepMaking, loadMaking, makeApp, publishApp, reloadApp, runApp, runAppFolder } from './apps';
+export { addFolderSource, pullGitHubSource, updateSource, removeSource, appDraftStatus } from './apps';
 export { loadKit, saveKit } from './kit';
 export { confirmSchedule, loadSchedules, openRun, openSchedule, removeSchedule, runScheduleNow, saveSchedule } from './schedules';
 export { checkForUpdate, installUpdate, updating } from './update';

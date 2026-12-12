@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"slices"
@@ -16,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	exampleapps "engineering-flow-platform-spark/examples/apps"
 	"engineering-flow-platform-spark/internal/demo/fakegithub"
 )
 
@@ -43,10 +45,30 @@ type publishedApp struct {
 }
 
 // UseGitHub makes the stand-in read the apps Spark publishes from that GitHub.
+// The demo also has the source of Hello Spark in a subfolder to import.
 func (s *Server) UseGitHub(g *fakegithub.GitHub) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.github = g
+	if g == nil || g.Login == "" {
+		return
+	}
+	if _, _, ok := g.Head(g.Login + "/spark-examples"); ok {
+		return
+	}
+	hello := exampleapps.Hello()
+	files := map[string][]byte{"README.md": []byte("# Spark examples\n")}
+	err := fs.WalkDir(hello, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		files["apps/hello/"+path], err = fs.ReadFile(hello, path)
+		return err
+	})
+	if err != nil {
+		panic(err) // broken embedded example
+	}
+	g.AddRepository("spark-examples", true, files)
 }
 
 // Published says what the stand-in deployed of an app published from Spark:

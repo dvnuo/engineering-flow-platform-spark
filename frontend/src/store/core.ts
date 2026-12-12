@@ -14,6 +14,7 @@ import { nameAmong } from '../names';
 
 /** A message the user sent that the server has not echoed back yet. */
 export interface Pending {
+  appDraft?: string; // retain the app's context on retry
   id: string;
   text: string;
   afterId: string; // the newest message at the time of sending
@@ -34,6 +35,7 @@ export interface Pending {
 
 /** A message written while a turn runs, which waits for the turn to end. */
 export interface Queued {
+  appDraft?: string; // the app shown when this message was queued
   id: string;
   text: string;
   files: Attachment[];
@@ -42,6 +44,7 @@ export interface Queued {
 }
 
 export interface Chat {
+  activeApp?: string; // which app owns the current turn in a shared conversation
   /** The permission level picked here that the conversation has not said back yet (levelOf). */
   level?: import('../api').Level;
   messages: Message[];
@@ -93,8 +96,7 @@ export type Dialog =
 
 /**
  * What the rail switches between: the agents with their conversations, the
- * scheduled conversations, the connectors, and for a member who signed in to
- * the EFP Portal their apps there.
+ * scheduled conversations, the connectors, and local and shared apps.
  */
 export type View = 'agents' | 'schedules' | 'connectors' | 'apps';
 
@@ -153,6 +155,9 @@ export interface State {
   update: UpdateState | null; // the app's own version, and the newer build on offer
   kits: Record<string, AgentKitView>; // the instructions and skills of an agent, as last read
   apps: Listing<AppList>;
+  sources: AppCard[];
+  sourceError: string;
+  startingApps: Record<string, boolean>;
   running: AppOpening | null; // the app open full-page in the Apps view
   opening: string; // the app being opened: its files may be on their way
   icons: Record<string, string>; // app id -> its icon as a data: address
@@ -323,7 +328,7 @@ export let state: State = {
   booted: false, env: null, lang: systemLang(), dark: false,
   agents: [], agentsError: '', errands: [], notes: [], proposals: [], agent: '', session: '',
   sessions: {}, chats: {}, models: {}, commands: {}, mcp: {}, tools: null, toolsBusy: '', update: null,
-  kits: {}, apps: noListing, running: null, opening: '', icons: {}, making: [], publish: null, schedules: noListing, appRuns: [],
+  kits: {}, apps: noListing, sources: [], sourceError: '', startingApps: {}, running: null, opening: '', icons: {}, making: [], publish: null, schedules: noListing, appRuns: [],
   view: 'agents', connector: '', app: '', schedule: '', seed: { nonce: 0 }, drafts: {}, unread: {}, dragging: false,
   dialog: null, closeAsk: false, toasts: [], pane: true, single: null, elsewhere: {}, order: {}, pinned: {}, folded: {}, panel: null, preview: null, trial: null, alongside: null,
   browsers: {}, browserProfiles: null, proxy: null, find: null, indexed: {}, mobile: {}, mobileLibrary: {},

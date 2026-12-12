@@ -175,8 +175,9 @@ flowchart LR
 - **[The browser and the Mobile tab](docs/BROWSER-AND-MOBILE.md)**: a browser
   the assistant drives beside the conversation, and apps on phones used,
   recorded and replayed.
-- **[Apps](docs/APPS-IN-SPARK.md)**: Spark apps from the Portal, and apps made,
-  tried and published from Spark.
+- **[Apps](docs/APPS-IN-SPARK.md)**: describe a tool to an assistant and try
+  it beside the conversation. Add an existing app from a folder, pull one
+  from GitHub or open an app shared through the Portal.
 - **[Updates](docs/BUILDING.md#releases-and-updates)**: Spark keeps itself
   current from the Portal, on Windows and on a Mac.
 
