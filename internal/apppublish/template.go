@@ -167,6 +167,17 @@ func SandboxPath(project, folder string) string {
 	return path.Join("/workspace", filepath.ToSlash(rel))
 }
 
+// IsStarter checks the two files that make up the initial example. A
+// conversation ending, on its own, doesn't mean the app has changed.
+func IsStarter(files fs.FS, name, description string) bool {
+	page, err := fs.ReadFile(files, "index.html")
+	if err != nil || string(page) != startPage(name, description) {
+		return false
+	}
+	code, err := fs.ReadFile(files, "app.js")
+	return err == nil && (string(code) == startScript || string(code) == originalStartScript)
+}
+
 func startPage(name, description string) string {
 	return `<!DOCTYPE html>
 <html>
@@ -215,7 +226,17 @@ func startPage(name, description string) string {
 `
 }
 
-const startScript = `// The app's own code. How an app is written: /workspace/.spark/spark-apps.md
+const startScript = `spark.ready.then(function (info) {
+  const language = info.context && info.context.language;
+  document.getElementById("hello").textContent = language === "zh-Hans"
+    ? "这里是应用预览。助手保存修改后，页面会自动更新。"
+    : language === "zh-Hant-HK" ? "這裏是應用預覽。助手儲存修改後，頁面會自動更新。"
+    : "Your app preview will update here as the assistant saves changes.";
+});
+`
+
+// Also recognise untouched drafts made by earlier versions.
+const originalStartScript = `// The app's own code. How an app is written: /workspace/.spark/spark-apps.md
 (function () {
   "use strict";
   spark.ready.then(function (info) {

@@ -17,6 +17,7 @@ import (
 // and on the Portal. Spark keeps this in its own folder, not in the project:
 // the sandbox writes the project, and must not choose where Spark pushes.
 type Draft struct {
+	Session string    `json:"session,omitempty"` // conversation making this app
 	ID      string    `json:"id"`
 	Agent   string    `json:"agent"`  // the assistant whose project holds it
 	Folder  string    `json:"folder"` // on this computer

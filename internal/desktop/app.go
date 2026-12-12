@@ -70,9 +70,10 @@ type App struct {
 	// row in this run of Spark, by id (under errandMu); see readErrand.
 	errandMiss map[string]readMiss
 
-	appsMu    sync.Mutex
-	apps      *appHost            // Spark apps, once one was listed or opened; see apps.go
-	localApps map[string]localApp // apps opened from a folder, by id (under apps.mu)
+	appsMu       sync.Mutex
+	draftsByPath sync.Map            // one *apppublish.Drafts and lock for each profile
+	apps         *appHost            // Spark apps, once one was listed or opened; see apps.go
+	localApps    map[string]localApp // apps opened from a folder, by id (under apps.mu)
 
 	trialOnce sync.Once
 	trial     *appdev.Trial // the app being made, tried beside its assistant's conversation; see appdev.go
@@ -103,12 +104,12 @@ type App struct {
 	// straight to the notification area (background.go).
 	background bool
 
-	quitting       atomic.Bool // Spark is being ended on purpose: closing does not hide it (background.go)
-	closeQ         closeQuestion // the question of what closing the window should do (background.go)
+	quitting       atomic.Bool         // Spark is being ended on purpose: closing does not hide it (background.go)
+	closeQ         closeQuestion       // the question of what closing the window should do (background.go)
 	closing        func(choice string) // what closing the window does, in the tests; nil for closeAs's own
-	toldBackground atomic.Bool // the member was told Spark went on in the background
-	inTray         atomic.Bool // the window is hidden, with Spark's icon in the notification area
-	away           awayState   // what the member hears of meanwhile (background.go)
+	toldBackground atomic.Bool         // the member was told Spark went on in the background
+	inTray         atomic.Bool         // the window is hidden, with Spark's icon in the notification area
+	away           awayState           // what the member hears of meanwhile (background.go)
 	notifyMu       sync.Mutex
 	notifyReady    bool                   // the system's notifications are set up (under notifyMu)
 	notifyRefused  bool                   // the member refused them: not asked again (under notifyMu)

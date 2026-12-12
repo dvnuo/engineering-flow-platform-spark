@@ -3,7 +3,7 @@
 import type { AgentKitView, AgentList, AgentView, Command, Errand, MainView, Models, Note } from './agents';
 import type { Environment, Settings, UpdateState, WindowTarget } from './app';
 import type {
-  AppAnswer, AppDraft, AppGrant, AppList, AppOpening, AppVisibility, ManagedApp, ManagedView, Published, PublishReady,
+  AppAnswer, AppCard, AppDraft, AppGrant, AppList, AppOpening, AppVisibility, ManagedApp, ManagedView, Published, PublishReady,
 } from './apps';
 import type { BrowserBox, BrowserLogin, BrowserLoginInput, BrowserProfile, BrowserState } from './browser';
 import type { Attachment, SearchResult, Session, SessionList, Transcript } from './chat';
@@ -110,6 +110,13 @@ export interface Api {
   DeclineConnectorProposal(id: string): Promise<void>;
   /** The Spark apps the member may open; needs the sign-in. */
   AppList(): Promise<AppList>;
+  AppSources(): Promise<AppCard[]>;
+  AppAddFolder(): Promise<AppCard>;
+  AppPullGitHub(repository: string, ref: string, dir: string): Promise<AppCard>;
+  AppUpdateSource(id: string): Promise<AppCard>;
+  AppRemoveSource(id: string): Promise<void>;
+  AppOpenSource(id: string): Promise<AppOpening>;
+  SendAppMessage(draftId: string, agent: string, session: string, text: string, model: string, effort: string, level: string): Promise<void>;
   /** An app's icon as a data: address; "" for none. */
   AppIcon(id: string): Promise<string>;
   /** Opens an app of a list read afresh; ask is true while the member has not allowed it what it asks for. */

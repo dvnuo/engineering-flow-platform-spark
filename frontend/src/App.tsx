@@ -156,13 +156,13 @@ export default function App() {
       <Rail />
       {list}
       <main className="main">
-        {needsLor ? (
+        {needsLor && view !== 'apps' && view !== 'connectors' ? (
           <>
             <Header title="" />
             <Welcome />
           </>
         ) : page}
-        {!needsLor && <AppHost />}
+        <AppHost />
         {!needsLor && <TrialHost />}
         <ScheduledApps />
         <DropHint />

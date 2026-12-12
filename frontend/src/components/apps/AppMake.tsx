@@ -4,11 +4,10 @@
 // Portal deploy it; managing it (who may open it, its versions, deleting it)
 // happens here too. Nothing of it needs the Portal's pages.
 
-import { tryDraft } from '../../trial';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, errorText, type AppDraft, type AppRelease, type AppVisibility, type ManagedView, type PublishReady, type PublishStep } from '../../api';
 import {
-  endPublish, fail, forgetDraft, keepMaking, loadApps, loadMaking, makeApp, openDialog, publishApp, runApp, toast, useStore, useT,
+  appDraftStatus, endPublish, fail, forgetDraft, keepMaking, loadApps, loadMaking, makeApp, openDialog, publishApp, runApp, toast, useStore, useT,
 } from '../../store';
 import type { Key } from '../../i18n';
 import { IconAlert, IconBuilding, IconCheck, IconEdit, IconMore, IconShield, IconUsers, IconX } from '../../icons';
@@ -28,6 +27,25 @@ function useWhen() {
 
 // --- the apps being made, in the Apps view ---
 
+export const draftLabels = {
+  starting: 'appDraftStarting', working: 'appDraftWorking', waiting: 'appDraftWaiting', starter: 'appDraftStarter', preview: 'appDraftPreview',
+} as const;
+
+export function DraftRow({ draft }: { draft: AppDraft }) {
+  const t = useT();
+  const status = useStore((s) => appDraftStatus(s, draft));
+  const shown = useStore((s) => s.trial?.folder === draft.folder);
+  return (
+    <div
+      className={`nav-row${shown ? ' open' : ''}`} data-draft={draft.id} title={draft.problem || t(draftLabels[status])}
+      onClick={() => { if (!draft.problem) void keepMaking(draft); }}
+    >
+      <span className={`dot ${draft.problem ? 'error' : shown || status === 'preview' ? 'ready' : 'stopped'}`} />
+      <span className="agent-name">{draft.name}</span>
+    </div>
+  );
+}
+
 export function MakingSection() {
   const t = useT();
   const making = useStore((s) => s.making);
@@ -45,23 +63,32 @@ function DraftCard({ draft }: { draft: AppDraft }) {
   const when = useWhen();
   const trying = useStore((s) => s.trial?.folder === draft.folder && s.trial.busy);
   const who = useStore((s) => nameAmong(s.agents, draft.agent));
+  const status = useStore((s) => appDraftStatus(s, draft));
+  const signedIn = useStore((s) => s.tools?.signedIn === true);
+  const portal = useStore((s) => s.apps.data?.enabled === true);
+  const active = status === 'starting' || status === 'working';
+  const ready = !draft.problem && status === 'preview' && !draft.starter;
+  const action = ready ? 'appTry' : active ? 'appDraftProgress' : status === 'waiting' ? 'appDraftReply' : 'appContinue';
+  const resume = () => {
+    if (!draft.problem && !trying) void keepMaking(draft);
+  };
   const items = [
-    { label: t('appContinue'), onSelect: () => keepMaking(draft), name: 'draft-continue' },
-    ...(draft.appId ? [{ label: t('appManage'), onSelect: () => openDialog({ kind: 'app-manage', id: draft.appId, name: draft.name }), name: 'draft-manage' }] : []),
+    ...(ready ? [{
+      label: t(draft.appId ? 'appPublishAgain' : 'appPublish'), name: 'draft-publish', disabled: !signedIn || !portal,
+      title: !signedIn ? t('appPublishSignIn') : !portal ? t('appsOff') : undefined,
+      onSelect: () => openDialog({ kind: 'app-publish', draft }),
+    }] : []),
+    ...(draft.appId && signedIn && portal ? [{ label: t('appManage'), onSelect: () => openDialog({ kind: 'app-manage', id: draft.appId, name: draft.name }), name: 'draft-manage' }] : []),
     { label: t('appDraftForget'), onSelect: () => void forgetDraft(draft), name: 'draft-forget' },
   ];
-  // Tried beside the conversation of the assistant that makes it, which can try it too.
-  const tryIt = () => {
-    if (!draft.problem && !trying) void tryDraft(draft.agent, draft.folder, draft.path);
-  };
   return (
-    <section className="card" data-draft={draft.id} onClick={tryIt}>
+    <section className="card" data-draft={draft.id} data-status={draft.problem ? 'problem' : status} onClick={resume}>
       <div className="panel-head">
         <span className="panel-icon"><IconEdit size={18} /></span>
         <div className="panel-title">
           <h1 title={draft.name}>{draft.name}</h1>
           <div className="panel-sub">
-            <span className="app-asks" title={draft.folder}>{t('appMadeWith', { agent: who, path: draft.path || draft.folder })}</span>
+            <span className="app-asks" title={draft.folder}>{t('appMadeWith', { agent: who })}</span>
           </div>
         </div>
         <span className="grow" />
@@ -77,19 +104,17 @@ function DraftCard({ draft }: { draft: AppDraft }) {
         <p className={`card-text${draft.description ? '' : ' none'}`}>{draft.description || t('appNoDescription')}</p>
       )}
       <div className="card-foot">
-        <span className="card-owner">{draft.published ? t('appPublishedAt', { time: when(draft.published) }) : t('appNotPublished')}</span>
+        <span className={`app-draft-state${draft.problem ? ' bad' : ''}`}>
+          {active && !draft.problem && <Spinner size={12} />}
+          {t(draft.problem ? 'appDraftProblem' : draftLabels[status])}
+        </span>
+        {!!draft.published && <span className="card-owner">{t('appPublishedAt', { time: when(draft.published) })}</span>}
         <span className="grow" />
         <button
-          type="button" className="btn small" data-action="draft-try" disabled={!!draft.problem || trying}
-          onClick={(e) => { e.stopPropagation(); tryIt(); }}
+          type="button" className="btn small primary" data-action={ready ? 'draft-try' : 'draft-continue'} disabled={!!draft.problem || trying}
+          onClick={(e) => { e.stopPropagation(); void keepMaking(draft, true); }}
         >
-          {trying ? <Spinner /> : null} {t('appTry')}
-        </button>
-        <button
-          type="button" className="btn small primary" data-action="draft-publish" disabled={!!draft.problem}
-          onClick={(e) => { e.stopPropagation(); openDialog({ kind: 'app-publish', draft }); }}
-        >
-          {draft.appId ? t('appPublishAgain') : t('appPublish')}
+          {trying ? <Spinner /> : null} {t(action)}
         </button>
       </div>
     </section>
@@ -98,22 +123,38 @@ function DraftCard({ draft }: { draft: AppDraft }) {
 
 // --- a new app ---
 
+/** A short first phrase until the member gives it a name of their own. */
+function suggestedName(what: string) {
+  const phrase = what.trim().split(/[\r\n。，！？；,!?;]|\.\s|\.$/u, 1)[0].trim() || what.trim();
+  const short = Array.from(phrase).slice(0, 32).join('');
+  return phrase.length > short.length ? short.replace(/\s+\S*$/, '').trim() : short;
+}
+
 export function NewAppDialog() {
   const t = useT();
   const all = useStore((s) => s.agents);
-  const agents = all.filter((a) => a.managed);
+  const usable = useStore((s) => !!s.env && (!!s.env.lorPath || s.env.settings.demo));
+  const agents = all.filter((a) => a.managed && a.sandbox !== 'missing').sort((a, b) => Number(a.main) - Number(b.main));
   const picked = useStore((s) => s.agent);
-  const [agent, setAgent] = useState(agents.some((a) => a.name === picked) ? picked : agents[0]?.name ?? '');
-  const [name, setName] = useState('');
+  const [choice, setChoice] = useState('');
+  const agent = agents.find((a) => a.name === choice) ?? agents.find((a) => a.name === picked && !a.main) ?? agents[0];
   const [what, setWhat] = useState('');
+  const [manualName, setManualName] = useState<string | null>(null);
+  const examples = [
+    { name: t('appExampleImages'), what: t('appExampleImagesWhat') },
+    { name: t('appExampleReport'), what: t('appExampleReportWhat') },
+    { name: t('appExampleChecklist'), what: t('appExampleChecklistWhat') },
+  ];
+  const name = manualName ?? examples.find((example) => example.what === what)?.name ?? suggestedName(what);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const valid = agent !== '' && name.trim() !== '';
+  const valid = !!agent && !!what.trim() && !!name.trim();
   const create = async () => {
+    if (busy || !valid) return;
     setBusy(true);
     setError('');
     try {
-      await makeApp(agent, name, what);
+      await makeApp(agent.name, name.trim(), what.trim());
     } catch (e) {
       setError(errorText(e));
       setBusy(false);
@@ -126,35 +167,61 @@ export function NewAppDialog() {
         <>
           <span className="grow" />
           <button type="button" className="btn" onClick={close} disabled={busy}>{t('cancel')}</button>
-          <button type="button" className="btn primary" data-action="app-new-create" onClick={() => void create()} disabled={busy || !valid}>
-            {busy ? <Spinner /> : null} {t('appNewCreate')}
-          </button>
+          {agent ? (
+            <button type="button" className="btn primary" data-action="app-new-create" onClick={() => void create()} disabled={busy || !valid}>
+              {busy ? <Spinner /> : null} {t('appNewCreate')}
+            </button>
+          ) : usable ? (
+            <button type="button" className="btn primary" onClick={() => openDialog({ kind: 'new-agent' })}>{t('newAgent')}</button>
+          ) : (
+            <button type="button" className="btn primary" onClick={() => openDialog({ kind: 'settings' })}>{t('settings')}</button>
+          )}
         </>
       }
     >
       <p className="lead">{t('appNewLead')}</p>
-      {agents.length === 0 ? (
-        <div className="callout error"><IconAlert size={16} /><div>{t('appNewNoAgents')}</div></div>
+      {!agent ? (
+        <div className="notice">{t(usable ? 'appNewNoAgents' : 'lorNotFound')}</div>
       ) : (
         <>
           <label className="field">
-            <span>{t('appNewName')}</span>
-            <input value={name} onChange={(e) => setName(e.target.value)} disabled={busy} maxLength={80} data-autofocus data-field="app-name" />
-          </label>
-          <label className="field">
             <span>{t('appNewWhat')}</span>
-            <textarea rows={3} value={what} onChange={(e) => setWhat(e.target.value)} disabled={busy} maxLength={2000} data-field="app-what" />
-            <small>{t('appNewWhatHint')}</small>
+            <textarea
+              rows={4} value={what} onChange={(e) => setWhat(e.target.value)} placeholder={t('appNewWhatHint')}
+              disabled={busy} maxLength={2000} data-autofocus data-field="app-what"
+            />
           </label>
+          <div className="app-examples">
+            <span>{t('appExampleLabel')}</span>
+            {examples.map((example) => (
+              <button
+                key={example.name} type="button" className="btn small" data-action="app-example" title={example.what}
+                aria-pressed={what === example.what} disabled={busy} onClick={() => setWhat(example.what)}
+              >
+                {example.name}
+              </button>
+            ))}
+          </div>
           <label className="field">
-            <span>{t('appNewAgent')}</span>
-            <select value={agent} onChange={(e) => setAgent(e.target.value)} disabled={busy} data-field="app-agent">
-              {agents.map((a) => <option key={a.name} value={a.name}>{shownName(a)}</option>)}
-            </select>
+            <span>{t('appNewName')}</span>
+            <input
+              value={name} onChange={(e) => setManualName(e.target.value)} onBlur={() => { if (!name.trim()) setManualName(null); }}
+              placeholder={t('appNewNameHint')} disabled={busy} maxLength={80} data-field="app-name"
+            />
           </label>
+          <details className="app-advanced">
+            <summary>{t('appNewAdvanced')} · {shownName(agent)}</summary>
+            <label className="field">
+              <span>{t('appNewAgent')}</span>
+              <select value={agent.name} onChange={(e) => setChoice(e.target.value)} disabled={busy} data-field="app-agent">
+                {agents.map((a) => <option key={a.name} value={a.name}>{shownName(a)}{a.main ? ` · ${t('mainAssistant')}` : ''}</option>)}
+              </select>
+              <small>{t('appNewAgentHint')}</small>
+            </label>
+          </details>
         </>
       )}
-      {error && <div className="callout error"><IconAlert size={16} /><div>{error}</div></div>}
+      {error && <div role="alert" className="callout error"><IconAlert size={16} /><div>{error}</div></div>}
     </Modal>
   );
 }

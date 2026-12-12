@@ -1,8 +1,8 @@
 // What a member signed in to the EFP Portal sees of it: their apps.
 
 import { api, errorText } from '../api';
-import { closeApp, loadIcons, loadMaking } from './apps';
-import { set, state } from './core';
+import { closeApp, loadIcons, loadMaking, loadSources } from './apps';
+import { noListing, set, state } from './core';
 
 // The latest request for each list. An answer to an earlier one is not shown:
 // it was overtaken, or the sign-in it was asked under has ended.
@@ -10,8 +10,13 @@ export const asked = { apps: 0 };
 
 export async function loadApps() {
   const mine = ++asked.apps;
-  set({ apps: { ...state.apps, loading: true } });
   if (!state.single) void loadMaking();
+  void loadSources();
+  if (!state.tools?.signedIn) {
+    set({ apps: noListing });
+    return;
+  }
+  set({ apps: { ...state.apps, loading: true } });
   try {
     const data = await api.AppList();
     if (mine !== asked.apps) return;

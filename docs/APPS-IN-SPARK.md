@@ -7,15 +7,15 @@ an assistant that writes one.
 **Contents** ([all documents](../README.md#documentation))
 
 - [The Apps view](#the-apps-view)
+- [Adding an existing app](#adding-an-existing-app)
 - [Making and publishing an app](#making-and-publishing-an-app)
 - [Trying an app while it is made](#trying-an-app-while-it-is-made)
 
 ## The Apps view
 
-A view that a sign-in to the Portal adds.
-
-**Apps** shows the member's Spark apps on the Portal and the ones shared
-with them, as cards. A Spark app is a fixed flow in a page of its own (a
+**Apps** is available from the sidebar even before signing in. It shows
+drafts and apps on this computer. Signing in adds the member's apps on
+the Portal and the ones shared with them. A Spark app is a fixed flow in a page of its own (a
 form, a few steps, a report), with no chat box. Open runs it here, full-page
 in the main window: the first time, Spark names what it asks to use (folders
 the member picks, the phones plugged in, the member's image model, a
@@ -54,20 +54,46 @@ takes it away from every assistant at once. The model is the Image analysis conn
 picture and a question at a time, answered by `inspect-image` on this
 computer (`internal/hosttools/askimage.go`), counted as one of its runs.
 
+## Adding an existing app
+
+- **Add from a folder** keeps a link to the folder containing `efp-app.json`
+  on this computer. Pick the app itself, for instance `examples/apps/hello`.
+  Each open or reload reads the current files. If the folder moves, remove
+  the old card and add the folder again.
+- **Pull from GitHub** uses the GitHub connector under Connectors. Sign in
+  to the Portal and enter `owner/repository` or the HTTPS repository URL
+  on the connector's host. A branch, tag or commit is optional. Leaving it
+  blank selects the repository's current default branch. For a repository
+  with several apps, enter the directory holding the app's `efp-app.json`.
+  In demo mode, try `demo-member/spark-examples` with directory `apps/hello`.
+  **Update** fetches that same source again. A failed download or an invalid
+  manifest leaves the previous copy in place.
+
+Both paths require a Spark app with `"type": "spark"` and an HTML entry
+page. Spark neither runs a build script nor publishes anything on import.
+Open the card to review permissions. New permissions require approval.
+The saved GitHub copy opens offline, although features inside an app may
+need a connection. Removing the card revokes permissions and drops Spark's
+downloaded copy. The original files, remote repository and app data stay.
+
 ## Making and publishing an app
 
 Apps are made and published here too (`internal/desktop/appmake.go`,
 `internal/apppublish`).
-**New app** makes the app's folder in an assistant's project, with a first
-page and the guide (`.spark/spark-apps.md` and `.spark/example-app` in the
-project), and hands it to that assistant to write. **Publish** sends the
+In **New app**, describe what the app should do or pick an example. Edit
+the suggested name if needed. Advanced options let you choose the assistant.
+**Start building** creates the app in that assistant's project and sends the
+request once. The conversation opens beside the preview. Spark supplies the
+guide and example (`.spark/spark-apps.md` and `.spark/example-app`) to the
+assistant separately from the words you see in the conversation.
+Return to the draft to try the app or ask for changes. When the starter
+has been edited, the draft's menu offers **Publish** after sign-in. It sends the
 folder to a private repository of the member's on GitHub through their
 GitHub connector, invites the Portal's service account to read it, registers
 the app on the Portal and deploys it (the Portal's
 `docs/DESKTOP_CONTRACT.md`, section 11.3); **Manage** changes who may open
 it, rolls it back or deletes it. The GitHub token stays in Spark's own
-process. **Open an app from a folder…** runs one from this computer, for its
-author. How to write one: `docs/APPS.md`; a whole example:
+process. See `docs/APPS.md` for the developer guide and a full example in
 `examples/apps/hello`.
 
 An app's pages are laid out with the parts of Spark's own style sheet

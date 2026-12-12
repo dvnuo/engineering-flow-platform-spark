@@ -41,7 +41,7 @@ import { splitQuotes } from '../quotes';
 import { readTopicQuote } from '../topics';
 import { checkTitle, newName, sameName, shownName, trimSpace } from '../names';
 import { assistantTypes, checkKit, kitStatus, kitView, mockList, mockSources } from './kit';
-import { samplePage, trialPage } from './pages';
+import { draftPage, draftReply, samplePage, trialPage } from './pages';
 
 export let settings: Settings = {
   lorPath: query.get('lor') === 'missing' ? '' : lorAt,
@@ -459,6 +459,9 @@ function currentRequest(text: string): string {
 
 async function turn(agent: string, c: Conversation, text: string, model: string, effort = '', mode: 'plan' | 'build' = 'build') {
   const sessionId = c.session.id;
+  // A request for an app may describe a recurring task. It must never trigger
+  // the stand-in's unrelated chat scripts, such as proposing a schedule.
+  const draft = drafts.find((d) => d.agent === agent && d.session === sessionId);
   c.busy = true;
   c.stop = false;
   dropReverted(agent, c);
@@ -476,7 +479,7 @@ async function turn(agent: string, c: Conversation, text: string, model: string,
   const push = (changed: Part[]) =>
     emit('chat:message', { agent, sessionId, message: { ...reply, parts: changed }, order: reply.parts.map((p) => p.id) });
   push([]);
-  if (mode === 'plan') {
+  if (!draft && mode === 'plan') {
     const planPath = `/workspace/.opencode/plans/${sessionId}.md`;
     const planText = `# Implementation Plan\n\n## 1. Context & Scope\nInspect the relevant code paths, contracts, and tests before modifying behavior.\n\n## 2. Proposed Changes\n- Update the mode selector and synchronize session state with OpenCode.\n- Render and edit the generated plan in the side panel.\n\n## 3. Verification\n1. Run unit and type checks.\n2. Verify the end-to-end flow in the desktop window.\n`;
     writeDemoPlan(sessionId, planPath, planText);
@@ -547,7 +550,9 @@ async function turn(agent: string, c: Conversation, text: string, model: string,
   await sleep(500);
   const zh = /[一-鿿]/.test(text);
   const lead = agents.find((a) => a.name === agent)?.main === true;
-  if (lead && /\(Sent by Spark for the assistant/.test(text)) {
+  if (draft) {
+    await stream('text', draftReply(draft, settings.language, first));
+  } else if (lead && /\(Sent by Spark for the assistant/.test(text)) {
     // What an errand came to, sent by Spark: the main assistant tells the member.
     const who = /assistant “([^”]+)”\.\)/.exec(text)?.[1] ?? '';
     await stream('text', `**${who}** 做完了交办的工作，它的回复折叠在上面那条消息下面。它的对话里有完整的过程，需要的文件可以用 \`efp assistant fetch\` 取回。`);
@@ -917,6 +922,7 @@ const sampleApps: AppCard[] = [
     allowed: false, local: false, folder: '' },
 ];
 const allowedApps = new Set<string>();
+const sources = new Map<string, AppCard>();
 const appStorage = new Map<string, unknown>();
 /** The tasks a sample app declares for schedules, as an efp-app.json's "scheduled". */
 const sampleTasks: Record<string, AppTask[]> = {
@@ -1493,6 +1499,44 @@ const mock: Api = {
     await sleep(350);
     return appList();
   },
+  async AppSources() {
+    return [...sources.values()].reverse().map((a) => ({ ...a, allowed: allowedApps.has(a.id) }));
+  },
+  async AppAddFolder() {
+    const card: AppCard = { ...sampleApps[0], id: 'folder-sample', page: '', source: 'folder', local: true,
+      version: 'local', folder: 'C:\\workspace\\apps\\hello', owner: 'this computer' };
+    sources.set(card.id, card);
+    return copy(card);
+  },
+  async AppPullGitHub(repository, ref, dir) {
+    await sleep(250);
+    if (!portalSignedIn) throw 'Sign in to the EFP Portal under Connectors first.';
+    const repo = repository.trim().replace(/^https:\/\//, '').replace(/\.git$/, '');
+    if (!/^[\w.-]+\/[\w.-]+(\/[\w.-]+)?$/.test(repo)) throw 'Enter owner/repository or the HTTPS URL of a repository.';
+    const hostPath = repo.split('/').length === 2 ? 'github.example.com/' + repo : repo;
+    const key = [hostPath, ref || 'main', dir].join(':');
+    const card: AppCard = { ...sampleApps[0], id: key, page: '', source: 'github', local: true, owner: 'this computer',
+      repo: hostPath, ref: ref || 'main', dir, version: 'da741ea71b37' };
+    sources.set(key, card);
+    return copy(card);
+  },
+  async AppUpdateSource(id) {
+    await sleep(250);
+    if (!portalSignedIn) throw 'Sign in to the EFP Portal under Connectors first.';
+    const a = sources.get(id);
+    if (!a || a.source !== 'github') throw 'No GitHub source';
+    a.version = 'db641af8d03a';
+    return copy(a);
+  },
+  async AppRemoveSource(id) {
+    sources.delete(id);
+    allowedApps.delete(id);
+  },
+  async AppOpenSource(id) {
+    const card = sources.get(id);
+    if (!card) throw 'No such app on this computer';
+    return openSample({ ...card, allowed: allowedApps.has(id) });
+  },
   async AppIcon() {
     return '';
   },
@@ -1527,7 +1571,7 @@ const mock: Api = {
   },
   async AppClose() {},
   async AppGrants(appId) {
-    const card = sampleApps.find((a) => a.id === appId);
+    const card = sources.get(appId) ?? sampleApps.find((a) => a.id === appId);
     return { allowed: allowedApps.has(appId), permissions: allowedApps.has(appId) ? card?.permissions ?? [] : [], folders: [] };
   },
   async AppForget(appId) {
@@ -1539,10 +1583,12 @@ const mock: Api = {
     await sleep(250);
     const card: AppCard = {
       id: `dev-${d.id}`, name: d.name, description: d.description, owner: 'this computer', mine: true, version: 'local',
-      permissions: d.name === 'Release notes' ? ['connector:jira'] : [], hasIcon: false, page: '', allowed: true, local: true, folder: d.folder,
+      permissions: d.id === 'draft-2' ? ['connector:jira'] : [], hasIcon: false, page: '', allowed: true, local: true, folder: d.folder,
     };
-    // A blob: page, whose short address reads in a stack trace as an app's own does.
-    const url = URL.createObjectURL(new Blob([trialPage()], { type: 'text/html' }));
+    // Use the same self-contained address as the other demo apps. Keep
+    // the original test page with its intentional bug for the seeded trials.
+    const html = d.starter === undefined ? trialPage() : draftPage(d, settings.language);
+    const url = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
     return { ask: false, app: card, session: `s${++appSessions}`, url, allowed: card.permissions };
   },
   async AppFolderStamp() {
@@ -1571,7 +1617,7 @@ const mock: Api = {
     for (let n = 2; drafts.some((d) => d.agent === agent && d.path === `/workspace/apps/${slug}`); n++) slug = `${slugOf(name)}-${n}`;
     const d: AppDraft = {
       id: id('draft'), agent, folder: `${a.workspace}\\apps\\${slug}`, path: `/workspace/apps/${slug}`, name: name.trim(), description: description.trim(),
-      problem: '', missing: false, repo: '', appId: '', created: Date.now(), published: 0,
+      problem: '', missing: false, repo: '', appId: '', created: Date.now(), published: 0, starter: true,
     };
     drafts = [d, ...drafts];
     return copy(d);
@@ -1732,6 +1778,21 @@ const mock: Api = {
     const c = find(agent, sessionId);
     if (agents.find((a) => a.name === agent)?.state === 'ready') notHere.delete(sessionId);
     return { ...transcript(agent, c), live: agents.find((a) => a.name === agent)?.state === 'ready' };
+  },
+  async SendAppMessage(draftId, agent, sessionId, text, model, effort, level) {
+    const draft = drafts.find((d) => d.id === draftId && d.agent === agent);
+    if (!draft) throw 'No such draft';
+    // Bind the conversation before SendMessage starts the scripted turn.
+    const previous = draft.session;
+    draft.session = sessionId;
+    try {
+      await mock.SendMessage(agent, sessionId, text, model, effort, level);
+    } catch (error) {
+      draft.session = previous;
+      throw error;
+    }
+    draft.starter = false;
+    trialStamp++;
   },
   async SendMessage(agent, sessionId, text, model, effort, level = '') {
     if (agents.find((a) => a.name === agent)?.state !== 'ready') throw 'the assistant is not connected';

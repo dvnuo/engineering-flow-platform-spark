@@ -1,6 +1,6 @@
 package fakegithub
 
-// Repositories, as Spark publishes an app to one: the member's own private
+// Repositories, as Spark imports an app or publishes one: the member's own private
 // repositories, their files through the Git Data API, and invitations to
 // collaborate. Only what that needs. The trees are kept flat, by each file's
 // whole path, which is all Spark reads of them.
@@ -23,6 +23,7 @@ type entry struct {
 	Mode string `json:"mode"`
 	Type string `json:"type"`
 	SHA  string `json:"sha"`
+	Size int    `json:"size"`
 }
 
 type commit struct {
@@ -56,7 +57,8 @@ func (r *repository) putTree(entries []entry) string {
 	sorted := append([]entry(nil), entries...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Path < sorted[j].Path })
 	h := sha1.New()
-	for _, e := range sorted {
+	for i, e := range sorted {
+		sorted[i].Size = len(r.blobs[e.SHA])
 		fmt.Fprintf(h, "%s %s %s %s\n", e.Mode, e.Type, e.SHA, e.Path)
 	}
 	sum := hex.EncodeToString(h.Sum(nil))
@@ -245,6 +247,23 @@ func (g *GitHub) repositories(w http.ResponseWriter, req *http.Request, parts []
 	switch {
 	case len(rest) == 0 && req.Method == http.MethodGet:
 		answer(w, http.StatusOK, g.describeRepo(r))
+	case len(rest) >= 2 && rest[0] == "commits" && req.Method == http.MethodGet:
+		ref := strings.Join(rest[1:], "/")
+		if ref == "HEAD" {
+			ref = r.branch
+		}
+		sha := r.refs[ref]
+		if sha == "" {
+			sha = ref // a commit ID instead of a branch
+		}
+		c, ok := r.commits[sha]
+		if !ok {
+			refuse(w, http.StatusUnprocessableEntity, "No commit found for SHA: "+ref)
+			return true
+		}
+		answer(w, http.StatusOK, map[string]any{"sha": sha, "commit": map[string]any{
+			"tree": map[string]string{"sha": c.tree}, "message": c.message,
+		}})
 	case len(rest) >= 4 && rest[0] == "git" && rest[1] == "ref" && rest[2] == "heads" && req.Method == http.MethodGet:
 		sha := r.refs[strings.Join(rest[3:], "/")]
 		if sha == "" {
@@ -266,6 +285,15 @@ func (g *GitHub) repositories(w http.ResponseWriter, req *http.Request, parts []
 			return true
 		}
 		answer(w, http.StatusOK, map[string]any{"sha": rest[2], "tree": entries, "truncated": false})
+	case len(rest) == 3 && rest[0] == "git" && rest[1] == "blobs" && req.Method == http.MethodGet:
+		data, ok := r.blobs[rest[2]]
+		if !ok {
+			refuse(w, http.StatusNotFound, "Not Found")
+			return true
+		}
+		answer(w, http.StatusOK, map[string]any{
+			"sha": rest[2], "size": len(data), "encoding": "base64", "content": base64.StdEncoding.EncodeToString(data),
+		})
 	case len(rest) == 2 && rest[0] == "git" && rest[1] == "blobs" && req.Method == http.MethodPost:
 		var blob struct {
 			Content  string `json:"content"`

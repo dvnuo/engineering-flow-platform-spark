@@ -1,0 +1,24 @@
+.apps-page > .lead { margin: 10px 2px 14px; max-width: 60ch; }
+.apps-page .app-actions { flex-wrap: wrap; margin: 8px 0 16px; }
+.apps-page .cards { grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); }
+.apps-page .card-text { overflow-wrap: anywhere; }
+.apps-page .card-foot { flex-wrap: wrap; }
+.apps-page .panel-sub .tag { flex: none; }
+.apps-page .card:has(.draft-problem) { cursor: default; }
+
+.app-source-info { color: var(--muted); font-size: 12px; line-height: 1.6; cursor: text; }
+.app-source-info > div:first-child, .app-source-version span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.app-source-version, .app-source-actions, .app-draft-state { display: flex; align-items: center; gap: 6px; }
+.app-source-version svg, .app-source-version code { flex: none; }
+.app-source-version code { color: var(--faint); font-family: var(--mono); }
+.app-source-actions { gap: 12px; }
+.app-source-remove { overflow-wrap: anywhere; cursor: default; }
+.app-draft-state { color: var(--muted); font-size: 12px; }
+.app-draft-state.bad { color: var(--bad); }
+.apps-page [data-status="preview"] .app-draft-state { color: var(--ok); }
+.app-examples { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: -4px 0 14px; }
+.app-examples > span { color: var(--muted); font-size: 12px; }
+.app-examples .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--focus); }
+.app-advanced { margin: 4px 0 8px; }
+.app-advanced summary { color: var(--muted); cursor: pointer; font-size: 12.5px; overflow-wrap: anywhere; }
+.app-advanced .field { margin: 10px 0; }

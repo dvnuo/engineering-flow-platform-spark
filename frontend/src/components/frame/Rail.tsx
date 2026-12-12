@@ -4,8 +4,8 @@ import { IconChat, IconClock, IconDownload, IconGrid, IconPlug, IconSettings, Ic
 
 /**
  * The first column: what the window shows. Picking the view that is already
- * open folds the list column away, and picking it again brings it back. Apps
- * are the EFP Portal's: they are offered to a member who signed in.
+ * open folds the list column away, and picking it again brings it back.
+ * Apps on this computer are available before signing in.
  * Scheduled conversations run on this computer and are there for everyone.
  * As on the Portal, what one works with is at the top, and the connectors sit
  * at the foot with the settings. Help (keys and commands) is in the settings
@@ -20,7 +20,6 @@ export function Rail() {
   const view = useStore((s) => s.view);
   const pane = useStore((s) => s.pane);
   const update = useStore((s) => s.update);
-  const member = useStore((s) => s.tools?.signedIn === true);
   const main = useStore((s) => mainOf(s)?.name ?? '');
   const mainCalled = useStore((s) => shownOf(s, mainOf(s)?.name ?? ''));
   const mainOpen = useStore((s) => mainShown(s) !== '');
@@ -65,7 +64,7 @@ export function Rail() {
         </button>
       )}
       {item('agents', <IconChat size={18} />, t('agents'))}
-      {member && item('apps', <IconGrid size={18} />, t('apps'))}
+      {item('apps', <IconGrid size={18} />, t('apps'))}
       {item('schedules', <IconClock size={18} />, t('schedules'))}
       <span className="grow" />
       {item('connectors', <IconPlug size={18} />, t('connectors'))}

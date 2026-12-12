@@ -111,6 +111,9 @@ func (g *GitHub) call(ctx context.Context, method, path string, body, out any) e
 			Message string `json:"message"`
 		}
 		_ = json.Unmarshal(data, &said)
+		if g.Token != "" {
+			said.Message = strings.ReplaceAll(said.Message, g.Token, "[token]")
+		}
 		return &Problem{Status: resp.StatusCode, Message: said.Message}
 	}
 	if out == nil || len(data) == 0 {

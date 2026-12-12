@@ -36,11 +36,15 @@ var releasePoll = 1500 * time.Millisecond
 
 // drafts are the apps being made with this toolbox's data: the demo keeps its own.
 func (a *App) drafts() *apppublish.Drafts {
-	return apppublish.OpenDrafts(filepath.Join(a.toolbox().DataDir, "apps", "drafts.json"))
+	path := filepath.Join(a.toolbox().DataDir, "apps", "drafts.json")
+	list, _ := a.draftsByPath.LoadOrStore(path, apppublish.OpenDrafts(path))
+	return list.(*apppublish.Drafts)
 }
 
 // AppDraft is an app being made on this computer, as the Apps view shows it.
 type AppDraft struct {
+	Session     string `json:"session,omitempty"`
+	Starter     bool   `json:"starter"`
 	ID          string `json:"id"`
 	Agent       string `json:"agent"`
 	Folder      string `json:"folder"` // on this computer
@@ -58,7 +62,7 @@ type AppDraft struct {
 func (a *App) draftView(d apppublish.Draft) AppDraft {
 	view := AppDraft{
 		ID: d.ID, Agent: d.Agent, Folder: d.Folder, Name: d.Name, Repo: d.Repo, AppID: d.AppID,
-		Created: d.Created.UnixMilli(),
+		Created: d.Created.UnixMilli(), Session: d.Session,
 	}
 	if !d.Published.IsZero() {
 		view.Published = d.Published.UnixMilli()
@@ -77,6 +81,7 @@ func (a *App) draftView(d apppublish.Draft) AppDraft {
 		return view
 	}
 	view.Name, view.Description = manifest.Name, manifest.Description
+	view.Starter = manifest.Entry == apps.DefaultEntry && apppublish.IsStarter(apps.FolderFS(d.Folder), manifest.Name, manifest.Description)
 	return view
 }
 

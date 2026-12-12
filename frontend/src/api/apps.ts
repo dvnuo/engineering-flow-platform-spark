@@ -20,6 +20,12 @@ export interface AppCard {
   /** Opened from a folder on this computer (developer mode). */
   local: boolean;
   folder: string;
+  /** Apps kept on this computer, independent of the Portal's list. */
+  source?: 'folder' | 'github';
+  repo?: string;
+  ref?: string;
+  dir?: string;
+  problem?: string;
 }
 
 export interface AppList {
@@ -66,6 +72,8 @@ export interface AppGrant {
 /** An app being made on this computer, in a folder of an assistant's project. */
 export interface AppDraft {
   id: string;
+  starter?: boolean;
+  session?: string;
   agent: string;
   folder: string;
   /** In the assistant's sandbox: /workspace/apps/... */

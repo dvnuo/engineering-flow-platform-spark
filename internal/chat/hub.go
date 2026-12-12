@@ -2451,6 +2451,17 @@ func (h *Hub) Send(sessionID, text, model, variant string, level ...string) erro
 // the conversation, or it waits for the member, nothing is sent and the
 // answer is ErrInTurn.
 func (h *Hub) SendFor(by string, alone bool, sessionID, text, model, variant string, level ...string) error {
+	return h.send(by, alone, sessionID, text, "", model, variant, level...)
+}
+
+// SendWithInstructions posts the member's text with extra guidance for the
+// model. A description entered on a form is literal, even if it begins with
+// a slash. Only the member's text appears in the conversation.
+func (h *Hub) SendWithInstructions(sessionID, text, instructions, model, variant, level string) error {
+	return h.send("", false, sessionID, text, instructions, model, variant, level)
+}
+
+func (h *Hub) send(by string, alone bool, sessionID, text, instructions, model, variant string, level ...string) error {
 	var l Level
 	if len(level) > 0 {
 		var err error
@@ -2471,6 +2482,18 @@ func (h *Hub) SendFor(by string, alone bool, sessionID, text, model, variant str
 		return err
 	}
 	defer cancel()
+	if instructions != "" {
+		agent, err := h.applyLevel(ctx, sessionID, l)
+		if err != nil {
+			return err
+		}
+		h.usedModel(sessionID, model)
+		parts := []map[string]any{
+			{"type": "text", "text": text},
+			{"type": "text", "text": instructions, "synthetic": true},
+		}
+		return h.prompt(ctx, sessionID, by, alone, parts, model, variant, agent)
+	}
 	c, args, ok := h.asCommand(ctx, text)
 	return h.sendFor(ctx, by, alone, sessionID, text, model, variant, c, args, ok, nil, l)
 }

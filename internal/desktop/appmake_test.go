@@ -53,7 +53,7 @@ func TestAnAppIsMadePublishedAndManagedFromSpark(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if made.Path != "/workspace/apps/release-notes" || made.Name != "Release notes" || made.Problem != "" || made.Folder != filepath.Join(project, "apps", "release-notes") {
+	if !made.Starter || made.Path != "/workspace/apps/release-notes" || made.Name != "Release notes" || made.Problem != "" || made.Folder != filepath.Join(project, "apps", "release-notes") {
 		t.Fatalf("made: %+v", made)
 	}
 	if _, err := os.Stat(filepath.Join(project, ".spark", "spark-apps.md")); err != nil {
@@ -103,6 +103,9 @@ func TestAnAppIsMadePublishedAndManagedFromSpark(t *testing.T) {
 	// The assistant changes the app; publishing sends the change, and the version before can be returned to.
 	if err := os.WriteFile(filepath.Join(made.Folder, "app.js"), []byte("// written by the assistant\n"), 0o644); err != nil {
 		t.Fatal(err)
+	}
+	if drafts, err = a.AppDrafts(); err != nil || len(drafts) != 1 || drafts[0].Starter {
+		t.Fatalf("edited draft should be ready to try: %+v, %v", drafts, err)
 	}
 	changed, err := a.AppPublish(made.ID, "")
 	if err != nil || changed.Release.Commit == first.Release.Commit || !changed.App.CanRollBack {

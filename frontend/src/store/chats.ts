@@ -7,6 +7,7 @@ import {
 import { joinPastes } from '../pastedText';
 import { mergeQuotes } from '../quotes';
 import { ensureReady, openSession } from './agents';
+import { loadMaking } from './apps';
 import { dropDraftHistory, moveDraftHistory, setDraft, withAttachments } from './composer';
 import { agentOf, chatKey, chatOf, emptyChat, fail, set, state, updateChat, type Draft, type Pending } from './core';
 import { afterRead, fitsCommand } from './echoes';
@@ -196,6 +197,7 @@ export function onStatus(s: SessionStatus) {
 function ended(agent: string, session: string) {
   turnEnded(agent, session);
   queueAtTurnEnd(agent, session);
+  if (session && state.making.some((d) => d.agent === agent && d.session === session)) void loadMaking();
 }
 
 /**
@@ -275,7 +277,7 @@ export function send(text: string, attachments: Attachment[] = []) {
   return sendTo(state.agent, state.session, text, attachments);
 }
 
-export async function sendTo(agent: string, session: string, text: string, attachments: Attachment[]) {
+export async function sendTo(agent: string, session: string, text: string, attachments: Attachment[], appDraft?: string) {
   if (!agent || (!text.trim() && attachments.length === 0)) return;
   const full = withAttachments(text, attachments);
   const draft = session;
@@ -284,7 +286,7 @@ export async function sendTo(agent: string, session: string, text: string, attac
   // turn's next step); a send that fails then leaves the turn running.
   const running = chat.busy;
   const pending: Pending = {
-    id: `local-${++localId}`, text: full, error: '',
+    id: `local-${++localId}`, text: full, error: '', appDraft,
     afterId: chat.messages.length ? chat.messages[chat.messages.length - 1].id : '',
   };
   updateChat(agent, session, (c) => ({ ...c, pending: [...c.pending, pending], busy: true, error: '', loaded: true }));
@@ -321,11 +323,14 @@ export async function sendTo(agent: string, session: string, text: string, attac
     }));
     // The level as it is when the message goes, which a conversation that keeps rules of its own has none of.
     const level = ownRules(agent, session) ? '' : levelOf(agent, session);
-    await api.SendMessage(agent, session, full, agentOf(state, agent)?.model ?? '', effortOf(state, agent), level);
+    const args = [agent, session, full, agentOf(state, agent)?.model ?? '', effortOf(state, agent), level] as const;
+    if (appDraft) await api.SendAppMessage(appDraft, ...args);
+    else await api.SendMessage(...args);
     const at = holding(agent, pending.id, session);
     updateChat(agent, at, (c) => ({ ...c, pending: c.pending.map((p) => (p.id === pending.id ? { ...p, kept: true } : p)) }));
     // In doubt, it may have come and its turn ended before its send answered.
     if (chatOf(state, agent, at).pending.some((p) => p.id === pending.id && p.doubt)) void loadTranscript(agent, at);
+    return true;
   } catch (e) {
     // The message may have been moved meanwhile, to a conversation Spark made
     // for the main assistant: it is marked where it is, not where it was written.
@@ -353,6 +358,7 @@ export async function sendTo(agent: string, session: string, text: string, attac
     }
     // With no turn running, what waited behind this message has nothing to wait for.
     if (!chatOf(state, agent, at).busy) queueBack(agent, at);
+    return false;
   }
 }
 
@@ -385,7 +391,7 @@ export function dropPending(id: string) {
 
 export async function resend(p: Pending) {
   dropPending(p.id);
-  await sendTo(state.agent, state.session, p.text, []);
+  await sendTo(state.agent, state.session, p.text, [], p.appDraft);
 }
 
 /**

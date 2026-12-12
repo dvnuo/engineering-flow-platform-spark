@@ -92,6 +92,7 @@
 
     // The probe, from a folder (the smoke build answers the folder dialog with -Pick).
     one('[data-action="app-folder"]').click();
+    (await until('the saved local app', () => one('.card[data-source="folder"] [data-action="app-open"]'))).click();
     await until('the probe\'s allow dialog', () => one('[data-action="app-allow"]'));
     await report('probe dialog: ' + one('.modal').innerText.replace(/\s+/g, ' ').trim().slice(0, 200));
     one('[data-action="app-allow"]').click();

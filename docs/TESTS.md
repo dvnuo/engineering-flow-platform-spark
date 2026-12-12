@@ -1016,6 +1016,12 @@ The `smoke` tag adds a hook that runs `tools/smoke/drive.js` in the page and
 writes a report, which ends in PASSED or a FAILED line; it is never part of
 a normal build.
 
+`-Script tools\smoke\app-sources.js -Pick examples\apps\hello` adds, opens
+and removes a local app before sign-in. It then signs in to the demo,
+pulls a demo app from a GitHub subdirectory, opens it, updates it and
+removes it. It starts a new app from an example and checks for a single
+plain-language request beside the preview.
+
 `-Script tools\smoke\apps.js -Pick tools\smoke\probe-app` opens Spark apps
 in the built window: Hello Spark from the stand-in Portal (the allow dialog,
 the frame, Back), then the probe app from a folder (`-Pick` answers the

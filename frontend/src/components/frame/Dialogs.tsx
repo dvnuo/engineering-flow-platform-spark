@@ -884,7 +884,8 @@ function AppAllow({ dialog }: { dialog: Extract<Dialog, { kind: 'app-allow' }> }
       }
     >
       <p className="lead">
-        {app.local ? t('appAllowLocal') : app.mine ? t('appAllowMine') : t('appAllowShared', { owner: app.owner })}
+        {app.source === 'github' ? t('appAllowGitHub', { repo: app.repo || 'GitHub' })
+          : app.local ? t('appAllowLocal') : app.mine ? t('appAllowMine') : t('appAllowShared', { owner: app.owner })}
       </p>
       {app.permissions.length > 0 ? (
         <>

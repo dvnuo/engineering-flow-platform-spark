@@ -1,18 +1,18 @@
 // The Apps view: Spark apps, which run here, full-page, each in a frame of its
-// own (apphost.ts). The list comes from the EFP Portal; the apps being made
-// here (AppMake.tsx) are listed above it, and an author can also open an app
-// from a folder of theirs to try it.
+// own (apphost.ts). Drafts and apps on this computer are available even
+// without the EFP Portal's list.
 
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { api, type AppCard as Card } from '../../api';
 import { useAppHost } from '../../apphost';
-import { tryDraft } from '../../trial';
-import { closeApp, fail, loadApps, openDialog, reloadApp, runApp, runAppFolder, useStore, useT } from '../../store';
+import { closeApp, fail, loadApps, openDialog, reloadApp, runApp, useStore, useT } from '../../store';
 import type { Key } from '../../i18n';
-import { IconChevron, IconFolder, IconGrid, IconMore, IconPlus, IconRefresh, IconShield } from '../../icons';
-import { MakingSection } from './AppMake';
+import { IconAlert, IconBranch, IconChevron, IconFolder, IconGrid, IconMore, IconPlus, IconRefresh, IconShield } from '../../icons';
+import { DraftRow, MakingSection } from './AppMake';
+import { AppActions, SourceActions, SourceInfo, sourceLocation } from './AppSources';
 import { Menu, Problem, Spinner, useShown } from '../Common';
 import { Header } from '../chat/Chat';
+import './apps.css';
 
 const open = (address: string) => void api.OpenExternal(address).catch(fail);
 
@@ -49,7 +49,8 @@ export function permissionText(t: (key: Key, vars?: Record<string, string>) => s
 function AppIcon({ app, size = 18 }: { app: Card; size?: number }) {
   const icon = useStore((s) => s.icons[`${app.id}@${app.version}`]);
   if (icon) return <img className="app-icon" src={icon} alt="" width={size + 18} height={size + 18} />;
-  return <span className="panel-icon">{app.local ? <IconFolder size={size} /> : <IconGrid size={size} />}</span>;
+  const Icon = app.source === 'github' ? IconBranch : app.local ? IconFolder : IconGrid;
+  return <span className="panel-icon"><Icon size={size} /></span>;
 }
 
 export function AppsPane() {
@@ -58,17 +59,19 @@ export function AppsPane() {
   const picked = useStore((s) => s.app);
   const running = useStore((s) => s.running);
   const making = useStore((s) => s.making);
-  const tried = useStore((s) => s.trial?.folder ?? '');
+  const sources = useStore((s) => s.sources);
   const list = apps.data?.apps ?? [];
   const mine = list.filter((a) => a.mine);
   const shared = list.filter((a) => !a.mine);
   const row = (a: Card) => (
     <div
       key={a.id} className={`nav-row${picked === a.id ? ' open' : ''}`} data-app={a.id}
-      onClick={() => { if (running?.app.id !== a.id) void runApp(a); }}
+      title={a.problem || (a.source ? sourceLocation(a) : a.name)}
+      onClick={() => { if (!a.problem && running?.app.id !== a.id) void runApp(a); }}
     >
-      <span className={`dot ${running?.app.id === a.id ? 'ready' : 'stopped'}`} />
-      <span className="agent-name" title={a.name}>{a.name}</span>
+      <span className={`dot ${a.problem ? 'error' : running?.app.id === a.id ? 'ready' : 'stopped'}`} />
+      {a.source === 'github' ? <IconBranch size={13} /> : a.source === 'folder' ? <IconFolder size={13} /> : null}
+      <span className="agent-name">{a.name}</span>
     </div>
   );
   return (
@@ -76,40 +79,24 @@ export function AppsPane() {
       <div className="pane-head">
         <span className="pane-title">{t('apps')}</span>
         <span className="grow" />
-        {apps.data?.enabled && (
-          <button type="button" className="icon-btn sm" title={t('appNew')} data-action="app-new-pane" onClick={() => openDialog({ kind: 'app-new' })}>
-            <IconPlus size={14} />
-          </button>
-        )}
+        <button type="button" className="icon-btn sm" title={t('appNew')} data-action="app-new-pane" onClick={() => openDialog({ kind: 'app-new' })}>
+          <IconPlus size={14} />
+        </button>
         <button type="button" className="icon-btn sm" title={t('refresh')} disabled={apps.loading} onClick={() => void loadApps()}>
           <IconRefresh size={14} />
         </button>
       </div>
       <div className="side-scroll">
         {making.length > 0 && <div className="side-label"><span>{t('appsMaking')}</span></div>}
-        {making.map((d) => {
-          const shown = tried === d.folder;
-          return (
-            <div
-              key={d.id} className={`nav-row${shown ? ' open' : ''}`} data-draft={d.id} title={d.problem || d.path}
-              onClick={() => { if (!d.problem) void tryDraft(d.agent, d.folder, d.path); }}
-            >
-              <span className={`dot ${shown ? 'ready' : d.problem ? 'error' : 'stopped'}`} />
-              <span className="agent-name">{d.name}</span>
-            </div>
-          );
-        })}
-        {running?.app.local && (
-          <>
-            <div className="side-label"><span>{t('appFromFolder')}</span></div>
-            {row(running.app)}
-          </>
-        )}
+        {making.map((d) => <DraftRow key={d.id} draft={d} />)}
+        {(sources.length > 0 || running?.app.local) && <div className="side-label"><span>{t('appsDevice')}</span></div>}
+        {sources.map(row)}
+        {running?.app.local && !sources.some((app) => app.id === running.app.id) && row(running.app)}
         {mine.length > 0 && <div className="side-label"><span>{t('appsMine')}</span></div>}
         {mine.map(row)}
         {shared.length > 0 && <div className="side-label"><span>{t('appsShared')}</span></div>}
         {shared.map(row)}
-        {apps.data && list.length === 0 && making.length === 0 && <div className="session-empty flat">{t(apps.data.enabled ? 'appsNone' : 'appsOff')}</div>}
+        {!running && !apps.loading && !list.length && !making.length && !sources.length && <div className="session-empty flat">{t('appsNone')}</div>}
       </div>
     </aside>
   );
@@ -142,6 +129,9 @@ function AppsList() {
   const picked = useStore((s) => s.app);
   const opening = useStore((s) => s.opening);
   const making = useStore((s) => s.making);
+  const sources = useStore((s) => s.sources);
+  const sourceError = useStore((s) => s.sourceError);
+  const signedIn = useStore((s) => s.tools?.signedIn === true);
   const list = apps.data?.apps ?? [];
   const mine = list.filter((a) => a.mine);
   const shared = list.filter((a) => !a.mine);
@@ -150,20 +140,16 @@ function AppsList() {
     <>
       <Header title={t('apps')} />
       <div className="page">
-        <div className="page-inner wide">
-          {apps.error && <Problem text={apps.error} retry={() => void loadApps()} />}
-          {!apps.data && apps.loading && <Spinner />}
-          {apps.data && !apps.data.enabled && <div className="notice">{t('appsOff')}</div>}
-          {apps.data?.enabled && list.length === 0 && making.length === 0 && <div className="notice">{t('appsNone')}</div>}
-          {apps.data?.enabled && (
-            <div className="page-bar">
-              <span className="grow" />
-              <button type="button" className="btn small primary" data-action="app-new" onClick={() => openDialog({ kind: 'app-new' })}>
-                <IconPlus size={14} /> {t('appNew')}
-              </button>
-            </div>
-          )}
+        <div className="page-inner wide apps-page">
+          {!list.length && !making.length && !sources.length && <p className="lead">{t('appsIntro')}</p>}
+          <AppActions />
           <MakingSection />
+          {sourceError && <Problem text={sourceError} retry={() => void loadApps()} />}
+          {sources.length > 0 && <h2 className="page-section">{t('appsDevice')}</h2>}
+          {sources.length > 0 && <div className="cards">{sources.map((a) => <AppCard key={a.id} app={a} picked={a.id === picked} busy={opening === a.id} />)}</div>}
+          {signedIn && apps.error && <Problem text={apps.error} retry={() => void loadApps()} />}
+          {signedIn && !apps.data && apps.loading && <Spinner />}
+          {signedIn && apps.data && !apps.data.enabled && <div className="notice">{t('appsOff')}</div>}
           {mine.length > 0 && <h2 className="page-section">{t('appsMine')}</h2>}
           {mine.length > 0 && <div className="cards">{mine.map((a) => <AppCard key={a.id} app={a} picked={a.id === picked} busy={opening === a.id} />)}</div>}
           {shared.length > 0 && <h2 className="page-section">{t('appsShared')}</h2>}
@@ -173,9 +159,6 @@ function AppsList() {
             {apps.data?.enabled && center && (
               <button type="button" className="link-btn" data-action="app-center" onClick={() => open(center)}>{t('appsOpenCenter')}</button>
             )}
-            <button type="button" className="link-btn" data-action="app-folder" disabled={opening !== ''} onClick={() => void runAppFolder()}>
-              {t('appFromFolderOpen')}
-            </button>
           </p>
         </div>
       </div>
@@ -186,17 +169,19 @@ function AppsList() {
 function AppCard({ app, picked, busy }: { app: Card; picked: boolean; busy: boolean }) {
   const t = useT();
   const ref = useShown(picked);
+  const [updating, setUpdating] = useState(false);
+  const blocked = busy || updating || !!app.problem;
   return (
     <section
-      ref={ref} className={`card${picked ? ' picked' : ''}`} data-panel={`app:${app.id}`}
-      onClick={() => void runApp(app)}
+      ref={ref} className={`card${picked ? ' picked' : ''}`} data-panel={`app:${app.id}`} data-source={app.source}
+      onClick={() => { if (!blocked) void runApp(app); }}
     >
       <div className="panel-head">
         <AppIcon app={app} />
         <div className="panel-title">
           <h1 title={app.name}>{app.name}</h1>
           <div className="panel-sub">
-            {!app.mine && <span className="tag">{t('appShared')}</span>}
+            {app.source ? <span className="tag">{app.source === 'github' ? 'GitHub' : t('appFromFolder')}</span> : !app.mine && <span className="tag">{t('appShared')}</span>}
             {app.permissions.length > 0 && (
               <span className="app-asks" title={app.permissions.map((p) => permissionText(t, p)).join('\n')}>
                 <IconShield size={12} /> {app.permissions.map((p) => permissionShort(t, p)).join(' · ')}
@@ -205,9 +190,18 @@ function AppCard({ app, picked, busy }: { app: Card; picked: boolean; busy: bool
           </div>
         </div>
       </div>
-      <p className={`card-text${app.description ? '' : ' none'}`}>{app.description || t('appNoDescription')}</p>
+      {app.problem ? (
+        <p className="card-text draft-problem" title={app.problem}><IconAlert size={13} /> {app.problem}</p>
+      ) : (
+        <p className={`card-text${app.description ? '' : ' none'}`}>{app.description || t('appNoDescription')}</p>
+      )}
+      {app.source && <SourceInfo app={app} />}
       <div className="card-foot">
-        <span className="card-owner">{app.mine ? t('you') : app.owner}</span>
+        {app.source ? (
+          <SourceActions app={app} busy={busy} updating={updating} setUpdating={setUpdating} />
+        ) : (
+          <span className="card-owner">{app.mine ? t('you') : app.owner}</span>
+        )}
         <span className="grow" />
         {app.mine && !app.local ? (
           <button
@@ -220,7 +214,7 @@ function AppCard({ app, picked, busy }: { app: Card; picked: boolean; busy: bool
           <button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); open(app.page); }}>{t('openOnPortal')}</button>
         ) : null}
         <button
-          type="button" className="btn small primary" data-action="app-open" disabled={busy}
+          type="button" className="btn small primary" data-action="app-open" disabled={blocked}
           onClick={(e) => { e.stopPropagation(); void runApp(app); }}
         >
           {busy ? <Spinner /> : null} {t('appOpen')}
@@ -252,7 +246,7 @@ function AppFrame() {
         </button>
         <AppIcon app={app} size={12} />
         <div className="topbar-title" title={app.name}>{app.name}</div>
-        <span className="app-owner">{app.local ? t('appFromFolder') : app.mine ? t('you') : app.owner}</span>
+        <span className="app-owner" title={app.source && sourceLocation(app)}>{app.source === 'github' ? 'GitHub' : app.local ? t('appFromFolder') : app.mine ? t('you') : app.owner}</span>
         <span className="grow" />
         <Menu items={items} className="icon-btn" title={t('appMenu')} align="right">
           <IconMore />
