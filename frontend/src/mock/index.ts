@@ -28,6 +28,7 @@ import type {
 } from '../api';
 import { demoFolder, demoPicture, demoPreviewFile, demoPreviewPage, demoStamp, endDemoPreview, writeDemoPlan, writeDemoReport } from './files';
 import { demoTerminals } from './terminal';
+import { demoVoice } from './voice';
 import { isMac } from '../platform';
 import { demoBrowser } from './browser';
 import { demoProxy } from './proxy';
@@ -1279,6 +1280,7 @@ async function testInDemo(id: string, instance: string): Promise<CardTest> {
 }
 
 const mock: Api = {
+  ...demoVoice(() => portalSignedIn),
   async Environment() {
     const boot = query.get('boot');
     if (boot === 'fail') throw new Error('the settings file could not be read (mock)');

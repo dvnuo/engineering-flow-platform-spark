@@ -20,6 +20,8 @@
         <string>iconfile</string>
         <key>LSMinimumSystemVersion</key>
         <string>11.0</string>
+        <key>NSMicrophoneUsageDescription</key>
+        <string>Spark uses the microphone for local dictation when you start it in a conversation.</string>
         <key>NSHighResolutionCapable</key>
         <string>true</string>
     </dict>

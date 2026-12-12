@@ -13,6 +13,7 @@ import type { AppiumStatus, LocalReport, MobileAnswer, MobileItem, MobilePlatfor
 import type { FileList, Preview, TerminalView } from './panel';
 import type { ShareScope, ShareState } from './portal';
 import type { PresenceView, ScheduleApp, ScheduledAppView, ScheduleInput, ScheduleList, ScheduleRule, ScheduleView, WakeView } from './schedules';
+import type { VoiceMode, VoiceResult, VoiceStatus } from './voice';
 
 export interface Api {
   Environment(): Promise<Environment>;
@@ -80,6 +81,13 @@ export interface Api {
   RejectQuestion(agent: string, questionId: string): Promise<void>;
   ListModels(agent: string): Promise<Models>;
   ListCommands(agent: string): Promise<Command[]>;
+  VoiceStatus(): Promise<VoiceStatus>;
+  PrepareVoice(mode: VoiceMode): Promise<void>;
+  CancelVoiceDownload(): Promise<void>;
+  StartVoice(mode: VoiceMode, session: string): Promise<void>;
+  /** 16 kHz mono PCM16LE. A session is one microphone activation, independent of the chat's id. */
+  VoiceAudio(session: string, pcmBase64: string): Promise<VoiceResult>;
+  StopVoice(session: string): Promise<VoiceResult>;
   McpStatus(agent: string): Promise<McpServer[]>;
   SetMcpEnabled(agent: string, name: string, on: boolean): Promise<McpServer[]>;
   ToolsStatus(): Promise<ToolsStatus>;

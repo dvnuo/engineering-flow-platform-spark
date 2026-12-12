@@ -5,6 +5,7 @@
 
 export { api, appWindow, errorText, on, onFileDrop, windowShows, windowTarget } from './bridge';
 export type { Api } from './bridge';
+export type { VoiceMode, VoiceResult, VoiceStatus } from './voice';
 export type { CloseChoice, Environment, Settings, UpdateState, WindowTarget, WindowsOpen } from './app';
 export type { AgentChoice, AgentKitView, AgentList, AgentStatus, AgentView, Command, ConnState, Errand, ErrandState, MainView, Model, Models, Note } from './agents';
 export { DEFAULT_LEVEL, LEVELS } from './chat';

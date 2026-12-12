@@ -14,6 +14,7 @@ function Icon({ children, size = 16 }: { children: ReactNode; size?: number }) {
 type P = { size?: number };
 
 export const IconPlus = (p: P) => <Icon {...p}><path d="M12 5v14M5 12h14" /></Icon>;
+export const IconMic = (p: P) => <Icon {...p}><rect x="9" y="2" width="6" height="13" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v4" /></Icon>;
 export const IconEdit = (p: P) => <Icon {...p}><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></Icon>;
 export const IconArrowUp = (p: P) => <Icon {...p}><path d="M12 19V5M5 12l7-7 7 7" /></Icon>;
 export const IconArrowDown = (p: P) => <Icon {...p}><path d="M12 5v14M19 12l-7 7-7-7" /></Icon>;

@@ -3,6 +3,7 @@ module engineering-flow-platform-spark
 go 1.26.0
 
 require (
+	github.com/ebitengine/purego v0.11.3
 	github.com/wailsapp/go-webview2 v1.0.22
 	github.com/wailsapp/wails/v2 v2.15.0
 	golang.org/x/net v0.56.0

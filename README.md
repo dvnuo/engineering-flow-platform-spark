@@ -224,6 +224,7 @@ in [Tests](docs/TESTS.md). Without Lorica, the app offers a demo
 | [Apps in Spark](docs/APPS-IN-SPARK.md) | the Apps view, making, publishing and trying an app |
 | [Writing a Spark app](docs/APPS.md) | the guide Spark gives an assistant that writes an app |
 | [Building, releases and the Mac](docs/BUILDING.md) | build and run, the demo, releases and updates, on a Mac |
+| [Local dictation](docs/VOICE.md) | Mandarin, Cantonese and English, optional model downloads from the Portal and offline packaging |
 | [How Spark works](docs/ARCHITECTURE.md) | creating and starting sandboxes, how it talks to OpenCode, usage on the Portal, the code's layout, the look |
 | [Tests](docs/TESTS.md) | the Go tests, the main assistant with a model, real Portal and tools, the end-to-end check |
 | [Not verified yet](docs/NOT-VERIFIED.md) | what was tried where, and what was not |

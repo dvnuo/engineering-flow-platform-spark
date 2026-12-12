@@ -3,6 +3,10 @@ package hosttools
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
+
+	"engineering-flow-platform-spark/internal/portalapi"
+	"engineering-flow-platform-spark/internal/voicemodels"
 )
 
 // Profile is what the Portal tells a signed-in desktop: the member's
@@ -24,9 +28,31 @@ type Profile struct {
 	// trust (certs.go); a Portal that has none, or is from before it had one,
 	// sends none.
 	Certificates *Download `json:"certificates"`
+	// Resources are optional data packages. Refreshing a profile never downloads them.
+	Resources []voicemodels.Resource `json:"resources,omitempty"`
 	// AssistantTypes are the presets an agent can be started from; a Portal
 	// from before the app knew of them sends none.
 	AssistantTypes []AssistantType `json:"assistant_types"`
+}
+
+// VoiceResources snapshots the sign-in and its catalogue together. Only the
+// desktop uses the client. The UI gets sizes and progress, never the token.
+func (m *Manager) VoiceResources() (portalapi.Client, []voicemodels.Resource, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	client := m.portalFor(m.sess)
+	client.Ended = m.ended
+	signedIn := m.sess.Token != ""
+	if !signedIn {
+		// The local model cache belongs to the configured Portal and is
+		// available offline, even after the sign-in has ended.
+		client.Portal = m.portal
+		return client, nil, false
+	}
+	if m.profile == nil || m.outdated {
+		return client, nil, signedIn
+	}
+	return client, slices.Clone(m.profile.Resources), true
 }
 
 // Connector is one system the member's tools can reach.

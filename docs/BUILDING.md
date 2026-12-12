@@ -24,7 +24,13 @@ and nothing in it is run while building. `SPARK_INSPECTOR_TGZ=<file>` takes the
 package from a tarball instead, and `SPARK_INSPECTOR_SKIP=1` builds without the
 Inspector (the Mobile tab then replays but does not record).
 
+To include [local dictation](VOICE.md), stage the speech runtime for the
+target once before building. The build agent can use a local copy of the
+archive via `SPARK_VOICE_ARCHIVE`. The Jenkins packaging stages and the Mac
+release script already do this. The models themselves stay on the Portal.
+
 ```
+go run ./tools/voiceruntime windows-amd64
 go tool wails build      # -> build\bin\Spark.exe
 go tool wails dev        # the app with live reload
 ```
@@ -41,6 +47,7 @@ cd ..
 go vet ./internal/... ./tools/...
 go vet -tags desktop,production . ./internal/desktop
 go test ./internal/... ./tools/...
+go run ./tools/voiceruntime windows-amd64
 go tool wails build -clean -s -m -nosyncgomod -skipbindings -trimpath -platform windows/amd64
 go run ./tools/release describe      # the version, size and SHA-256; see "Releases and updates"
 go run ./tools/release publish       # with a GitHub token: the release the Portal pulls
@@ -77,6 +84,7 @@ The Mac app is built on a Mac, which also needs Xcode's command line tools
 reached through cgo.
 
 ```
+go run ./tools/voiceruntime darwin-arm64
 go tool wails build -platform darwin/arm64         # -> build/bin/Spark.app
 codesign --force --deep --sign - build/bin/Spark.app  # signed ad hoc
 go run ./tools/release pack build/bin/Spark.app       # -> build/bin/Spark-darwin-arm64.zip

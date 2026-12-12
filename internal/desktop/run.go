@@ -20,6 +20,7 @@ import (
 	"engineering-flow-platform-spark/internal/demo/mocktool"
 	"engineering-flow-platform-spark/internal/platform"
 	"engineering-flow-platform-spark/internal/selfupdate"
+	"engineering-flow-platform-spark/internal/voice"
 )
 
 // Build is what the program's main package hands over: what is fixed when
@@ -41,6 +42,9 @@ var assets fs.FS
 // the main window, a window of one conversation, and in the demo mode the
 // stand-in for lor and for the tools.
 func Main(b Build) int {
+	if len(os.Args) == 2 && os.Args[1] == voice.WorkerArg {
+		return voice.RunWorker(os.Stdin, os.Stdout)
+	}
 	assets = b.Page
 	PortalURL = b.PortalURL
 	MainModel = namedMainModel(b.MainModel)

@@ -154,6 +154,7 @@ func (a *App) SaveSettings(s store.Settings) (Environment, error) {
 	if before.Demo != s.Demo || before.LorPath != s.LorPath {
 		a.shutdown(context.Background())
 	} else if before.PortalURL != s.PortalURL && !s.Demo {
+		a.voice.reset()
 		a.toolbox().SetPortal(a.portalAddress()) // a sign-in belongs to one Portal: this ends it
 	}
 	if before.PortalURL != s.PortalURL && a.used != nil {

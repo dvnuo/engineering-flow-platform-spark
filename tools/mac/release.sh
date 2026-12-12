@@ -146,6 +146,7 @@ else
 fi
 
 say "Package"
+go run ./tools/voiceruntime darwin-arm64
 link=()
 [[ -n "$portal" ]] && link+=("-X main.PortalURL=$portal")
 [[ -n "$model" ]] && link+=("-X main.MainModel=$model")

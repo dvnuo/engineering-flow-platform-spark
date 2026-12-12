@@ -70,6 +70,9 @@ func (a *App) toolbox() *hosttools.Manager {
 	m := &hosttools.Manager{
 		Lang: func() string { return a.main.Settings().Language },
 		Emit: func(st hosttools.Status) {
+			if !st.SignedIn || st.Outdated {
+				a.CancelVoiceDownload()
+			}
 			a.emit(evTools, st)
 			a.noteOutdated(st)
 		},
@@ -191,6 +194,7 @@ func (a *App) demoPortal() string {
 // resetTools drops the toolbox, so that the next use builds it for the
 // settings as they are now.
 func (a *App) resetTools() {
+	a.voice.reset()
 	a.mu.Lock()
 	m := a.tools
 	a.tools = nil
@@ -301,6 +305,7 @@ func (a *App) PortalCancelSignIn() hosttools.Status {
 
 // PortalSignOut ends the sign-in on this PC and on the Portal.
 func (a *App) PortalSignOut() hosttools.Status {
+	a.CancelVoiceDownload()
 	m := a.toolbox()
 	m.SignOut()
 	return m.Status()

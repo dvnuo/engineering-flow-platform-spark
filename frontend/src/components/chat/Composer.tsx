@@ -13,12 +13,13 @@ import { readTopicQuote } from '../../topics';
 import { isMac } from '../../platform';
 import type { Key } from '../../i18n';
 import { LEVELS, type Level } from '../../api';
-import { IconArrowUp, IconEdit, IconFile, IconFolder, IconList, IconPlus, IconQuote, IconRocket, IconShield, IconSparkles, IconStop, IconX } from '../../icons';
+import { IconArrowUp, IconEdit, IconFile, IconFolder, IconList, IconMic, IconPlus, IconQuote, IconRocket, IconShield, IconSparkles, IconStop, IconX } from '../../icons';
 import { Menu, type MenuItem } from '../Common';
 import { ComposerFile } from './Images';
 import { PasteChip, pasteLabel } from './PastedText';
 import { Quoted } from './Quote';
 import { useTopicPicker } from './TopicPicker';
+import { useVoice } from './Voice';
 import { changedEnd, useUndoStep } from './typing';
 import { useAutoHeight } from './autoHeight';
 import { shownName } from '../../names';
@@ -129,6 +130,7 @@ export function Composer({ agent, chat, session }: { agent: AgentView; chat: Cha
   const single = useStore((s) => s.single !== null);
   const area = useAutoHeight(text, 260, useChatLook());
   const topic = useTopicPicker(agent.name, session, text, area);
+  const voice = useVoice(key, agent, area);
   const commands = useStore((s) => s.commands[agent.name]) ?? noCommands;
   const models = useStore((s) => s.models[agent.name]);
   // The thinking levels of the model a message goes to, and the one it goes with.
@@ -200,7 +202,7 @@ export function Composer({ agent, chat, session }: { agent: AgentView; chat: Cha
       .sort((a, b) => groupOrder.indexOf(a.e.group) - groupOrder.indexOf(b.e.group) || a.r - b.r || a.i - b.i)
       .map((x) => x.e);
   }, [typed?.[1], entries]); // eslint-disable-line react-hooks/exhaustive-deps
-  const menuOpen = !!typed && !menuOff && matches.length > 0;
+  const menuOpen = !voice.active && !!typed && !menuOff && matches.length > 0;
   const chosen = Math.min(pick, Math.max(0, matches.length - 1));
 
   const change = (value: string) => {
@@ -232,6 +234,8 @@ export function Composer({ agent, chat, session }: { agent: AgentView; chat: Cha
 
   // now: not to wait for the turn that runs, but to join it.
   const submit = (now = false) => {
+    // Review the last words after the recognizer finishes. Never send an interim result.
+    if (voice.active) return voice.stop();
     // The app's own commands do not wait for a turn to end: /undo stops one.
     // (What is quoted stays beside the box: such a command takes no message.)
     const own = builtInFor(text);
@@ -269,6 +273,8 @@ export function Composer({ agent, chat, session }: { agent: AgentView; chat: Cha
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return; // an input method is still composing
+    // Holding Enter to stop dictation must not then send the draft or run a command.
+    if (e.repeat && e.key === 'Enter' && !e.shiftKey) return e.preventDefault();
     // What is written is kept in the store, with the texts pasted beside it,
     // so the store undoes it; the caret goes to where the words changed.
     const mod = isMac ? e.metaKey : e.ctrlKey;
@@ -287,6 +293,11 @@ export function Composer({ agent, chat, session }: { agent: AgentView; chat: Cha
       return;
     }
     if (topic.keyDown(e)) return;
+    if (e.key === 'Escape' && voice.active) {
+      e.preventDefault();
+      voice.stop();
+      return;
+    }
     if (e.key === 'Escape' && !menuOpen && chat.busy) {
       e.preventDefault();
       void abort();
@@ -372,6 +383,7 @@ export function Composer({ agent, chat, session }: { agent: AgentView; chat: Cha
     { label: t('attachFiles'), icon: <IconFile size={15} />, name: 'attach-files', onSelect: () => void attach() },
     { label: t('attachFolder'), hint: t('attachFolderHint'), icon: <IconFolder size={15} />, name: 'attach-folder', onSelect: () => void attachFolder() },
   ];
+  if (!single) plus.push({ label: t('voiceSettings'), icon: <IconMic size={15} />, name: 'voice-settings', disabled: voice.active, onSelect: voice.configure });
 
   // A long text is kept beside the message, as a chip that opens it, and goes
   // with the message whole. A pasted screenshot or copied file is attached.
@@ -472,6 +484,7 @@ export function Composer({ agent, chat, session }: { agent: AgentView; chat: Cha
 
   return (
     <div className="composer-wrap">
+      {!single && voice.dialog}
       {topic.menu}
       {menuOpen && (
         <div className="slash" role="listbox" aria-label={t('slashCommands')}>
@@ -541,9 +554,10 @@ export function Composer({ agent, chat, session }: { agent: AgentView; chat: Cha
           onBlur={topic.close}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
-          onCompositionStart={() => { step.onCompositionStart(); topic.close(); }}
-          onCompositionEnd={(e) => { step.onCompositionEnd(); topic.change(e.currentTarget); }}
+          onCompositionStart={() => { step.onCompositionStart(); topic.close(); voice.compositionStart(); }}
+          onCompositionEnd={(e) => { step.onCompositionEnd(); topic.change(e.currentTarget); voice.compositionEnd(); }}
         />
+        {voice.preview}
         <div className="composer-bar">
           <Menu items={plus} className="icon-btn plus-btn" up title={t('attach')} disabled={copying}>
             <IconPlus />
@@ -551,9 +565,10 @@ export function Composer({ agent, chat, session }: { agent: AgentView; chat: Cha
           {!menuOpen && topic.button}
           {copying && <span className="composer-note">{t('attachCopying')}</span>}
           <span className="grow" />
+          {!single && voice.button}
           {chat.busy && canSend && (
             <button
-              type="button" className="send steer" data-action="queue-message"
+              type="button" className="send steer" data-action="queue-message" disabled={voice.active}
               title={waits ? t('queueMessage', { keys: nowKeys }) : t('sendNow')} onClick={() => submit()}
             >
               <IconArrowUp />
@@ -562,7 +577,7 @@ export function Composer({ agent, chat, session }: { agent: AgentView; chat: Cha
           {chat.busy ? (
             <button type="button" className="send stop" title={`${t('stopTurn')} (Esc)`} onClick={() => void abort()}><IconStop /></button>
           ) : (
-            <button type="button" className="send" title={t('send')} disabled={!canSend} onClick={() => submit()}><IconArrowUp /></button>
+            <button type="button" className="send" title={t('send')} disabled={!canSend || voice.active} onClick={() => submit()}><IconArrowUp /></button>
           )}
         </div>
       </div>

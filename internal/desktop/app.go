@@ -40,6 +40,7 @@ type App struct {
 	hubs map[string]*chat.Hub
 
 	tools         *hosttools.Manager // the member's connectors and tools; see tools.go
+	voice         voiceState         // on-demand models and the live dictation session
 	demoPortalURL string             // the stand-in Portal of the demo mode, once started
 	demoGitHubAPI string             // and the stand-in GitHub its apps are published to
 

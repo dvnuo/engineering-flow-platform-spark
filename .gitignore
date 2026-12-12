@@ -5,3 +5,5 @@ frontend/wailsjs/
 *.exe
 frontend/package.json.md5
 internal/mobilehost/inspector/dist/
+internal/voice/native/lib/*.tar.bz2
+tools/voiceassets/__pycache__/

@@ -230,6 +230,7 @@ pipeline {
                 // -s: the frontend is built above. -m, -nosyncgomod: go.mod and
                 // go.sum are used as committed. -skipbindings: the page calls
                 // the Go side through window.go and imports no generated code.
+                run 'go run ./tools/voiceruntime windows-amd64'
                 run 'go tool wails build -clean -s -m -nosyncgomod -skipbindings -trimpath -nocolour -platform windows/amd64' + linkFlags()
               }
             }
@@ -321,6 +322,7 @@ pipeline {
           steps {
             script {
               withEnv(toolchain(true)) {
+                sh 'go run ./tools/voiceruntime darwin-arm64'
                 sh 'go tool wails build -clean -s -m -nosyncgomod -skipbindings -trimpath -nocolour -platform darwin/arm64' + linkFlags()
                 // The brand package's own Mac icon, in place of the one Wails
                 // makes from build/appicon.png.
