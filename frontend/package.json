@@ -18,6 +18,7 @@
     "mammoth": "1.12.3",
     "markdown-it": "^15.0.3",
     "mermaid": "12.2.0",
+    "opencc-js": "1.4.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

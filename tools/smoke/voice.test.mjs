@@ -23,6 +23,7 @@ test('a completed phrase preserves edits, including Chinese, Cantonese, English,
   assert.equal(appendSpeech('GitHub ', 'PR'), 'GitHub PR');
   assert.equal(appendSpeech('请看\n', 'this PR'), '请看\nthis PR');
   assert.equal(appendSpeech('请看', '，先别发'), '请看，先别发');
+  assert.equal(appendSpeech('开始。', '下一句。'), '开始。下一句。');
   assert.equal(appendSpeech('draft', ' '), 'draft');
 });
 

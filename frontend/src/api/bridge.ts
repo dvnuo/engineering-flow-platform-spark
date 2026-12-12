@@ -13,7 +13,7 @@ import type { AppiumStatus, LocalReport, MobileAnswer, MobileItem, MobilePlatfor
 import type { FileList, Preview, TerminalView } from './panel';
 import type { ShareScope, ShareState } from './portal';
 import type { PresenceView, ScheduleApp, ScheduledAppView, ScheduleInput, ScheduleList, ScheduleRule, ScheduleView, WakeView } from './schedules';
-import type { VoiceMode, VoiceResult, VoiceStatus } from './voice';
+import type { VoiceMode, VoiceResult, VoiceStatus, VoiceVocabulary } from './voice';
 
 export interface Api {
   Environment(): Promise<Environment>;
@@ -82,6 +82,7 @@ export interface Api {
   ListModels(agent: string): Promise<Models>;
   ListCommands(agent: string): Promise<Command[]>;
   VoiceStatus(): Promise<VoiceStatus>;
+  VoiceVocabulary(): Promise<VoiceVocabulary>;
   PrepareVoice(mode: VoiceMode): Promise<void>;
   CancelVoiceDownload(): Promise<void>;
   StartVoice(mode: VoiceMode, session: string): Promise<void>;

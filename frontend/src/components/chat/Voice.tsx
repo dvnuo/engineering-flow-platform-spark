@@ -6,6 +6,10 @@ import { IconDownload, IconMic, IconStop } from '../../icons';
 import { megabytes, Modal, Spinner } from '../Common';
 import { canCapture, microphone } from './microphone';
 import { appendSpeech, pcmWriter, voiceStream } from './voiceSession';
+import { VoiceOptions } from './VoiceOptions';
+import { editedWord, readVoiceSettings, rememberEdit, saveVoiceSettings, voiceTerms, type VoiceSettings } from './voicePreferences';
+import { voiceRenderer, voiceScript } from './voiceText';
+import { formatVoiceText } from './voiceFormat';
 import './voice.css';
 
 // The first click each run shows the setup. After that the microphone is a
@@ -13,18 +17,38 @@ import './voice.css';
 let quickMode: VoiceMode | undefined;
 const modes: VoiceMode[] = ['standard', 'accurate'];
 
+async function preferences() {
+  const vocabulary = await api.VoiceVocabulary();
+  const scope = vocabulary.scope;
+  const settings = readVoiceSettings(scope, getState().lang === 'zh-Hant-HK');
+  return { scope, settings, terms: voiceTerms(vocabulary) };
+}
+
 function VoiceSetup({ start, close }: { start: (mode: VoiceMode) => void; close: () => void }) {
   const t = useT();
   const [mode, setMode] = useState<VoiceMode>(quickMode ?? 'standard');
   const [status, setStatus] = useState<VoiceStatus>();
+  const [options, setOptions] = useState<Awaited<ReturnType<typeof preferences>>>();
   const [failed, setFailed] = useState('');
   const [preparing, setPreparing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const load = () => api.VoiceStatus().then(setStatus).catch((e) => setFailed(errorText(e)));
   useEffect(() => {
     void load();
+    void preferences().then(setOptions).catch((e) => setFailed(errorText(e)));
     return on<VoiceStatus>('voice:status', setStatus);
   }, []);
+
+  const changeOptions = (settings: VoiceSettings) => {
+    if (!options) return;
+    try {
+      saveVoiceSettings(options.scope, settings);
+      setOptions({ ...options, settings });
+      setFailed('');
+    } catch {
+      setFailed(t('voiceOptionsError'));
+    }
+  };
 
   const active = preparing || status?.downloading;
   const selected = status?.[mode];
@@ -86,6 +110,8 @@ function VoiceSetup({ start, close }: { start: (mode: VoiceMode) => void; close:
           {status[key].installed && <span className="voice-installed">{t('voiceInstalled')}</span>}
         </label>
       )) : !failed && <Spinner />}
+      {options && <VoiceOptions key={options.scope} settings={options.settings} terms={options.terms}
+        disabled={!!active} onChange={changeOptions} />}
       {active && (
         <div role="progressbar" aria-label={t('voiceDownloadProgress')} aria-valuenow={percent}>
           <div className="progress"><span style={{ width: percent + '%' }} /></div>
@@ -110,6 +136,37 @@ export function useVoice(key: string, agent: AgentView, area: RefObject<HTMLText
   const blocked = useStore((s) => !!s.dialog || s.closeAsk || s.view !== 'agents' || !!s.single);
   const composing = useRef(false);
   const deferred = useRef('');
+  const owner = useStore((s) => JSON.stringify([s.tools?.portal, s.tools?.signedIn, s.tools?.user]));
+  const empty = useStore((s) => !s.drafts[key]?.text);
+  const learning = useRef('');
+  const dictated = useRef<{ scope: string; prefix: string; words: string } | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (empty) dictated.current = undefined;
+  }, [empty]);
+  useLayoutEffect(() => {
+    learning.current = '';
+    dictated.current = undefined;
+    current.current?.stop();
+  }, [owner]);
+
+  // Capture just the small correction in the callback. Queued messages may
+  // be dropped or edited, and a failed send must not teach a replacement.
+  const submitted = (text: string) => {
+    const last = dictated.current;
+    dictated.current = undefined;
+    if (!last || !text.startsWith(last.prefix)) return;
+    const edit = editedWord(last.words, text.slice(last.prefix.length));
+    if (!edit) return;
+    const scope = last.scope;
+    const hk = getState().lang === 'zh-Hant-HK';
+    return () => {
+      void api.VoiceVocabulary().then(async (vocabulary) => {
+        if (vocabulary.scope === scope && await rememberEdit(scope, hk, edit)) {
+          toast(t('voiceLearned', { from: edit.from, to: edit.to }));
+        }
+      }).catch(() => toast(t('voiceOptionsError'), 'error'));
+    };
+  };
 
   const commit = (words: string) => {
     const state = getState();
@@ -120,7 +177,13 @@ export function useVoice(key: string, agent: AgentView, area: RefObject<HTMLText
     }
     const draft = state.drafts[key] ?? emptyDraft;
     const text = appendSpeech(draft.text, words);
-    if (draft.text !== text) setDraft(key, { ...draft, text });
+    if (draft.text === text) return;
+    const scope = learning.current;
+    const previous = dictated.current;
+    const prefix = previous?.scope === scope && previous.prefix + previous.words === draft.text
+      ? previous.prefix : text.slice(0, text.length - words.length);
+    dictated.current = scope && text.length <= 4096 ? { scope, prefix, words: text.slice(prefix.length) } : undefined;
+    setDraft(key, { ...draft, text });
   };
   const compositionEnd = () => {
     composing.current = false;
@@ -145,10 +208,11 @@ export function useVoice(key: string, agent: AgentView, area: RefObject<HTMLText
     current.current = run;
     let ready = false;
     let failure: unknown;
+    let render: ReturnType<typeof voiceRenderer> | undefined;
     const stream = voiceStream(api, mode, (result) => {
-      if (current.current !== run) return;
-      commit(result.final);
-      setPartial(result.partial);
+      if (current.current !== run || !render) return;
+      commit(render(result.final, true));
+      setPartial(render(result.partial, false));
     }, run.stop);
     const writer = pcmWriter(stream.push);
 
@@ -188,6 +252,15 @@ export function useVoice(key: string, agent: AgentView, area: RefObject<HTMLText
       stream.ready,
       microphone(controller.signal, (data) => { if (ready && !controller.signal.aborted) writer.push(data); },
         () => run.stop(new Error('voiceLost'))),
+      preferences().then(async ({ scope, settings, terms }) => {
+        const convert = await voiceScript(settings.script).catch(() => {
+          toast(t('voiceScriptError'), 'error');
+          return (s: string) => s;
+        });
+        if (controller.signal.aborted) return;
+        render = voiceRenderer(settings, terms, convert, formatVoiceText);
+        learning.current = settings.learn ? scope : '';
+      }),
     ]).then(() => {
       if (controller.signal.aborted) return;
       if (document.hidden || !document.hasFocus()) return run.stop();
@@ -225,9 +298,9 @@ export function useVoice(key: string, agent: AgentView, area: RefObject<HTMLText
   const active = phase !== 'idle';
   const title = t(active ? 'voiceStop' : 'voiceTitle');
   return {
-    active, stop, compositionStart: () => { composing.current = true; }, compositionEnd,
+    active, stop, submitted, compositionStart: () => { composing.current = true; }, compositionEnd,
     configure,
-    dialog: setup && !blocked && <VoiceSetup start={start} close={() => { setSetup(false); area.current?.focus(); }} />,
+    dialog: setup && !blocked && <VoiceSetup key={owner} start={start} close={() => { setSetup(false); area.current?.focus(); }} />,
     preview: active && (
       <div className="voice-preview">
         <span className="voice-state" role="status">

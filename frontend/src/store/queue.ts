@@ -17,10 +17,10 @@ import { mine } from './windows';
 let queuedId = 0;
 
 /** Keeps a message of the open conversation for the end of the turn that runs. */
-export function queueMessage(text: string, files: Attachment[], pastes: PastedText[], quotes: string[]) {
+export function queueMessage(text: string, files: Attachment[], pastes: PastedText[], quotes: string[], onSent?: () => void) {
   const { agent, session } = state;
   if (!agent || (!text.trim() && files.length === 0 && pastes.length === 0 && quotes.length === 0)) return;
-  updateChat(agent, session, (c) => ({ ...c, queue: [...c.queue, { id: `queued-${++queuedId}`, text, files, pastes, quotes }] }));
+  updateChat(agent, session, (c) => ({ ...c, queue: [...c.queue, { id: `queued-${++queuedId}`, text, files, pastes, quotes, onSent }] }));
 }
 
 /** Takes one of the open conversation's waiting messages out of the line, and gives it back. */
@@ -39,7 +39,7 @@ export function dropQueued(id: string) {
 export function sendQueued(id: string) {
   const { agent, session } = state;
   const q = take(id);
-  if (q) void sendTo(agent, session, asSent(q.text, q.quotes, q.pastes), q.files);
+  if (q) void sendTo(agent, session, asSent(q.text, q.quotes, q.pastes), q.files, q.onSent);
 }
 
 /** Puts a waiting message back into the message box, to be changed. */
@@ -99,5 +99,5 @@ export function queueAtTurnEnd(agent: string, session: string) {
   }
   const next = chat.queue[0];
   updateChat(agent, session, (c) => ({ ...c, queue: c.queue.filter((q) => q.id !== next.id) }));
-  void sendTo(agent, session, asSent(next.text, next.quotes, next.pastes), next.files);
+  void sendTo(agent, session, asSent(next.text, next.quotes, next.pastes), next.files, next.onSent);
 }

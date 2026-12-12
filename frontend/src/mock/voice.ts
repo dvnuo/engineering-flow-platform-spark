@@ -3,7 +3,7 @@
 import type { Api, VoiceStatus } from '../api';
 import { emit, sleep } from './core';
 
-export function demoVoice(signedIn: () => boolean): Pick<Api, 'VoiceStatus' | 'PrepareVoice' | 'CancelVoiceDownload' | 'StartVoice' | 'VoiceAudio' | 'StopVoice'> {
+export function demoVoice(signedIn: () => boolean): Pick<Api, 'VoiceStatus' | 'VoiceVocabulary' | 'PrepareVoice' | 'CancelVoiceDownload' | 'StartVoice' | 'VoiceAudio' | 'StopVoice'> {
   let standard = false;
   let accurate = false;
   let job: { total: number; done: number } | undefined;
@@ -15,6 +15,9 @@ export function demoVoice(signedIn: () => boolean): Pick<Api, 'VoiceStatus' | 'P
   });
   return {
     async VoiceStatus() { return status(); },
+    async VoiceVocabulary() {
+      return signedIn() ? { scope: 'demo-member', terms: [{ term: 'DevCloud', aliases: ['dev cloud'] }] } : { scope: 'demo-local', terms: [] };
+    },
     async PrepareVoice(mode) {
       const transfer = { total: status()[mode].bytes, done: 0 };
       job = transfer;

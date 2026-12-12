@@ -13,6 +13,64 @@ Changing conversations or leaving the window stops capture. A new conversation
 cannot receive results from the previous one. A separate conversation window
 does not have microphone controls.
 
+## Formatting and vocabulary
+
+In **Voice input → Formatting and dictionaries**, choose original text,
+Hong Kong traditional Chinese or simplified Chinese. The Hong Kong UI
+defaults to traditional characters. Other UI languages keep the original
+script. Script choice is independent of the spoken language. The client
+loads [OpenCC-JS](https://github.com/nk2028/opencc-js) from its bundled
+assets. A few Cantonese expressions, such as 係咪 and 係唔係, have additional
+context rules. The feature does not translate Mandarin into Cantonese.
+
+Live previews already use the selected script and spellings. Smart
+punctuation and number formatting are independent settings, both initially
+on. They apply only to completed utterances. For example, 百分之十二 becomes
+12% and 下午三点半 becomes 下午3:30. Review technical identifiers, times,
+dates and prices before sending. Rules for spoken punctuation, questions
+and units are local heuristics. Existing draft text is left alone.
+
+### Enterprise vocabulary
+
+Spark includes Lorica, Spark, Jenkins and Jira. On the Portal, a system
+administrator can edit the vocabulary on `/desktop/releases`. Each line
+has a preferred spelling and optional aliases separated by vertical bars.
+
+```text
+DevCloud | dev cloud | 开发云 | 開發雲
+DataHub | data hub
+```
+
+Refresh the signed-in desktop profile in Connectors after saving changes,
+then start another dictation. The profile supplies up to 256 custom terms
+with up to eight aliases each. No model repack or download is needed.
+The last received list is usable when that member's profile is unavailable.
+An empty list on the next successful refresh clears the custom terms.
+
+Matching operates on the transcribed text, without changing the model's
+acoustic scores. It ignores case, prefers the longest exact phrase at a
+position and respects Latin word boundaries. Portal entries override the
+defaults. A personal correction has priority for the same source. Check
+the spelling of actual recognition errors when adding aliases. Broad
+aliases can also replace ordinary words.
+
+### Personal corrections
+
+Add, edit or delete short substitutions in the personal dictionary, up
+to 128 entries. To learn automatically, correct one short word in the
+dictated portion of a draft and send it. The same edit in a second
+successfully sent draft creates a local entry and shows a notification.
+Typing alone, failed sends and dropping a queued message do not count.
+The automatic rules skip ambiguous edits such as single Chinese characters,
+numbers and punctuation. Add those corrections manually when appropriate.
+
+Preferences, saved entries and shared terms use local WebView storage
+separated by Portal and member. Signed-out use has a separate local
+dictionary. Up to 48 pending corrections are kept as hashes, without
+draft text. Turning off learning clears those hashes and keeps existing
+entries. Dictation never uploads the personal dictionary. A sent message
+contains the reviewed text as usual.
+
 ## What happens on this computer
 
 - The WebView captures mono PCM at 16 kHz after a user gesture. A separate

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"engineering-flow-platform-spark/internal/hosttools"
 	"engineering-flow-platform-spark/internal/portalapi"
 	"engineering-flow-platform-spark/internal/voice"
 	"engineering-flow-platform-spark/internal/voicemodels"
@@ -81,6 +82,10 @@ func (a *App) voiceSource() (*voicemodels.Cache, portalapi.Client, []voicemodels
 func (a *App) VoiceStatus() voicemodels.Status {
 	c, _, r, signed := a.voiceSource()
 	return c.Status(r, signed)
+}
+
+func (a *App) VoiceVocabulary() hosttools.VoiceVocabulary {
+	return a.toolbox().VoiceVocabulary()
 }
 
 // PrepareVoice is the only operation allowed to fetch speech resources.

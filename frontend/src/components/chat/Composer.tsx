@@ -254,12 +254,13 @@ export function Composer({ agent, chat, session }: { agent: AgentView; chat: Cha
       if (preview) URL.revokeObjectURL(preview);
       return file;
     });
+    const onSent = voice.submitted(written.text);
     clearDraft(key);
     // While a turn runs the message waits for its end, as in Claude Code. Sent
     // now, it joins the turn: OpenCode reads it at the turn's next step.
     // (The conversation as it is now: a turn may have begun or ended since this was drawn.)
-    if (!now && waitsFor(getState().chats[key] ?? chat)) queueMessage(written.text, attached, written.pastes ?? [], written.quotes ?? []);
-    else void send(asSent(written.text, written.quotes, written.pastes), attached);
+    if (!now && waitsFor(getState().chats[key] ?? chat)) queueMessage(written.text, attached, written.pastes ?? [], written.quotes ?? [], onSent);
+    else void send(asSent(written.text, written.quotes, written.pastes), attached, onSent);
   };
 
   // What the user said last in this conversation, without its files. A

@@ -1,5 +1,16 @@
 export type VoiceMode = 'standard' | 'accurate';
 
+export interface VoiceTerm {
+  term: string;
+  aliases: string[];
+}
+
+export interface VoiceVocabulary {
+  scope: string;
+  /** null when a signed-in profile is temporarily unavailable, [] when cleared. */
+  terms: VoiceTerm[] | null;
+}
+
 interface VoicePack {
   installed: boolean;
   /** Selecting a new version can reuse every file already on disk. */

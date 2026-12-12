@@ -34,6 +34,8 @@ export interface Pending {
 
 /** A message written while a turn runs, which waits for the turn to end. */
 export interface Queued {
+  /** Run only if this exact message is sent successfully. */
+  onSent?: () => void;
   id: string;
   text: string;
   files: Attachment[];

@@ -14,3 +14,32 @@
 .voice-option small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
 .voice-installed { flex: none; margin-left: auto; font-size: 12px; color: var(--muted); }
 .voice-setup .modal-foot { flex-wrap: wrap; }
+
+.voice-options { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 6px; font-size: 13px; }
+.voice-disclosure, .voice-options h3 { display: flex; align-items: center; gap: 6px; }
+.voice-disclosure { width: 100%; border: none; background: none; border-radius: 7px; padding: 7px 4px; font-size: 13px; font-weight: 500; text-align: left; cursor: pointer; }
+.voice-disclosure::-webkit-details-marker { display: none; }
+.voice-disclosure:hover:not(:disabled) { background: var(--hover); }
+.voice-disclosure:disabled { opacity: 0.55; }
+.voice-disclosure svg { color: var(--muted); flex: none; }
+.voice-disclosure[aria-expanded=true] svg, .voice-options details[open] svg { transform: rotate(90deg); }
+.voice-disclosure span, .voice-options h3 span { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: normal; }
+.voice-disclosure[aria-expanded=true] span { display: none; }
+.voice-options .voice-script, .voice-options .switch { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: none; padding: 5px 4px; margin: 0; }
+.voice-options .voice-script > span, .voice-options .voice-editor > span { margin: 0; font-weight: normal; }
+.voice-options .voice-script select { width: auto; max-width: 64%; padding: 4px 6px; }
+.voice-options .switch { flex-direction: row-reverse; }
+.voice-options .switch:hover { background: var(--hover); }
+.voice-hint { margin: 2px 4px 8px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.voice-options details { border-block: 1px solid var(--border); padding-block: 3px; }
+.voice-setup .voice-options h3 { margin: 10px 4px 7px; }
+.voice-options .voice-editor { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0; }
+.voice-options .voice-editor input { flex: 1 1 60px; width: 0; padding: 5px 7px; }
+.voice-editor small { flex-basis: 100%; }
+.voice-entries { margin: 6px 0; padding: 0; max-height: min(22vh, 160px); overflow-y: auto; font-size: 12.5px; }
+.voice-entries li { display: flex; align-items: center; gap: 7px; padding: 4px; border-radius: 7px; }
+.voice-entries li:hover, .voice-entries .editing { background: var(--sunken); }
+.voice-entries span { flex: 1; overflow-wrap: anywhere; white-space: pre-wrap; }
+.voice-entries .voice-aliases { flex: 2; color: var(--muted); font-size: 12px; }
+.voice-entries [aria-hidden], .voice-editor [aria-hidden] { flex: none; color: var(--muted); }
+.voice-entries .icon-btn:last-child:hover { color: var(--bad); background: var(--bad-soft); }

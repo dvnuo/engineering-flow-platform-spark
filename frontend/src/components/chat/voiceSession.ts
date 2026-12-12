@@ -29,7 +29,7 @@ export function pcmWriter(write: (chunk: string) => void) {
 /** Keep typed words and preserve punctuation and spacing supplied by the recognizer. */
 export function appendSpeech(text: string, words: string) {
   if (!words.trim()) return text;
-  const separate = text && !/\s$/.test(text) && !/^[\s,.!?;:，。！？、；：]/.test(words);
+  const separate = text && !/[\s，。！？、；：]$/.test(text) && !/^[\s,.!?;:，。！？、；：]/.test(words);
   return text + (separate ? ' ' : '') + words;
 }
 

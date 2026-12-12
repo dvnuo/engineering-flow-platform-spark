@@ -271,11 +271,11 @@ let localId = 0;
 const creating = new Map<string, Promise<string>>();
 
 /** Sends the user's message in the open conversation, creating the conversation when it is new. */
-export function send(text: string, attachments: Attachment[] = []) {
-  return sendTo(state.agent, state.session, text, attachments);
+export function send(text: string, attachments: Attachment[] = [], onSent?: () => void) {
+  return sendTo(state.agent, state.session, text, attachments, onSent);
 }
 
-export async function sendTo(agent: string, session: string, text: string, attachments: Attachment[]) {
+export async function sendTo(agent: string, session: string, text: string, attachments: Attachment[], onSent?: () => void) {
   if (!agent || (!text.trim() && attachments.length === 0)) return;
   const full = withAttachments(text, attachments);
   const draft = session;
@@ -353,7 +353,9 @@ export async function sendTo(agent: string, session: string, text: string, attac
     }
     // With no turn running, what waited behind this message has nothing to wait for.
     if (!chatOf(state, agent, at).busy) queueBack(agent, at);
+    return;
   }
+  onSent?.();
 }
 
 /**

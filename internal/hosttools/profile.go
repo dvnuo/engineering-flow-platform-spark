@@ -1,7 +1,9 @@
 package hosttools
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"slices"
 
@@ -29,10 +31,51 @@ type Profile struct {
 	// sends none.
 	Certificates *Download `json:"certificates"`
 	// Resources are optional data packages. Refreshing a profile never downloads them.
-	Resources []voicemodels.Resource `json:"resources,omitempty"`
+	Resources  []voicemodels.Resource `json:"resources,omitempty"`
+	VoiceTerms []VoiceTerm            `json:"voice_terms,omitempty"`
 	// AssistantTypes are the presets an agent can be started from; a Portal
 	// from before the app knew of them sends none.
 	AssistantTypes []AssistantType `json:"assistant_types"`
+}
+
+// VoiceTerm is one spelling and its common transcriptions, configured on
+// the Portal. It is unrelated to the version of the installed models.
+type VoiceTerm struct {
+	Term    string   `json:"term"`
+	Aliases []string `json:"aliases"`
+}
+
+type VoiceVocabulary struct {
+	Scope string      `json:"scope"`
+	Terms []VoiceTerm `json:"terms"`
+}
+
+// The local dictionary belongs to a Portal and member, including a separate
+// signed-out profile. Refreshing the login token must not lose settings.
+func (m *Manager) VoiceVocabulary() VoiceVocabulary {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	user := ""
+	if m.sess.Token != "" {
+		user = m.sess.User
+	}
+	v := VoiceVocabulary{Scope: fmt.Sprintf("%x", sha256.Sum256([]byte(m.portal+"\x00"+user)))}
+	if user == "" || m.outdated {
+		v.Terms = []VoiceTerm{}
+	} else if m.profile != nil {
+		// [] clears cached entries. null means the profile is still offline.
+		v.Terms = make([]VoiceTerm, 0, min(len(m.profile.VoiceTerms), 256))
+		for _, t := range m.profile.VoiceTerms {
+			if len(t.Term) > 256 || len(t.Aliases) > 8 {
+				continue
+			}
+			v.Terms = append(v.Terms, VoiceTerm{Term: t.Term, Aliases: append([]string{}, t.Aliases...)})
+			if len(v.Terms) == 256 {
+				break
+			}
+		}
+	}
+	return v
 }
 
 // VoiceResources snapshots the sign-in and its catalogue together. Only the
