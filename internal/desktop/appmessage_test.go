@@ -68,3 +68,46 @@ func TestAppMessageChecksTheAssistantAndItsFolder(t *testing.T) {
 		t.Fatalf("folder outside the project: %v", err)
 	}
 }
+
+func TestAppMessageRecoversAfterDeletingItsConversation(t *testing.T) {
+	a := scheduleApp(t)
+	h := connected(t, a, "demo")
+	old, err := h.CreateSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := h.CreateSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, session := range []string{old.ID, old.ID, next.ID} {
+		d, err := a.AppNew("demo", "Notes", "Keep my notes")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := a.drafts().Update(d.ID, func(item *apppublish.Draft) { item.Session = session }, nil); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, d.ID)
+	}
+	if err := a.DeleteSession("demo", old.ID); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"", "", next.ID} {
+		d, err := a.drafts().Get(ids[i])
+		if err != nil || d.Session != want || a.draftView(d).Problem != "" {
+			t.Fatalf("draft %d after deletion: %+v, %v", i, d, err)
+		}
+	}
+	recovered, err := h.CreateSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SendAppMessage(ids[0], "demo", recovered.ID, "Add a title", "", "", "ask"); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := a.drafts().Get(ids[0]); err != nil || d.Session != recovered.ID {
+		t.Fatalf("recovered: %+v, %v", d, err)
+	}
+}

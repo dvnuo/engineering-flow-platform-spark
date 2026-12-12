@@ -154,6 +154,47 @@ func TestAppSourcesGitHubUpdates(t *testing.T) {
 	}
 }
 
+func TestAppSourcesGitHubNameReuse(t *testing.T) {
+	a, _ := demoApp(t)
+	_, token, err := a.toolbox().GitHubAccount()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub, stop := fakegithub.Start(token)
+	defer stop()
+	hub.Login = "demo-member"
+	a.demoGitHubAPI = hub.APIURL
+	const repo = "demo-member/notes"
+	files := map[string][]byte{
+		"efp-app.json": []byte(`{"name":"Notes","type":"spark","permissions":["files"]}`),
+		"index.html":   []byte("original"),
+	}
+	hub.AddRepository("notes", true, files)
+	old, err := a.AppPullGitHub(repo, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	allowSource(t, a, old.ID)
+	// Same owner, name, branch and manifest but a new GitHub repository.
+	files["index.html"] = []byte("replacement")
+	hub.AddRepository("notes", true, files)
+	if _, err := a.AppUpdateSource(old.ID); err == nil {
+		t.Fatal("accepted a different repository as an update")
+	}
+	onlySource(t, a, old.ID)
+	if page := readSourcePage(t, a, old.ID); page != "original" {
+		t.Fatalf("the saved copy changed to %q", page)
+	}
+	next, err := a.AppPullGitHub(repo, "", "")
+	if err != nil || next.ID == old.ID || next.Allowed {
+		t.Fatalf("new repository should get a separate app and grants: %+v, %v", next, err)
+	}
+	allowSource(t, a, next.ID)
+	if page := readSourcePage(t, a, next.ID); page != "replacement" {
+		t.Fatalf("unexpected new page %q", page)
+	}
+}
+
 func TestAppSourcesFolderSurvivesRestart(t *testing.T) {
 	a, _ := demoApp(t)
 	a.PortalSignOut()

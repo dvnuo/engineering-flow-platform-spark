@@ -183,13 +183,24 @@ type Grant struct {
 
 func (s *Store) grantsPath() string { return filepath.Join(s.dir, "grants.json") }
 
-func (s *Store) readGrants() map[string]Grant {
-	grants := map[string]Grant{}
+// Only a missing file means there are no grants. Never return a partially
+// decoded map: a later write would silently drop other apps' permissions.
+func (s *Store) readGrants() (map[string]Grant, error) {
 	data, err := os.ReadFile(s.grantsPath())
-	if err == nil {
-		_ = json.Unmarshal(data, &grants)
+	if errors.Is(err, os.ErrNotExist) {
+		return map[string]Grant{}, nil
 	}
-	return grants
+	if err != nil {
+		return nil, err
+	}
+	var grants map[string]Grant
+	if err := json.Unmarshal(data, &grants); err != nil {
+		return nil, fmt.Errorf("cannot read grants.json: %w", err)
+	}
+	if grants == nil {
+		return nil, errors.New("grants.json must contain an object")
+	}
+	return grants, nil
 }
 
 func (s *Store) writeGrants(grants map[string]Grant) error {
@@ -200,7 +211,11 @@ func (s *Store) writeGrants(grants map[string]Grant) error {
 func (s *Store) Grant(id string) (Grant, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	g, ok := s.readGrants()[id]
+	grants, err := s.readGrants()
+	if err != nil {
+		return Grant{}, false
+	}
+	g, ok := grants[id]
 	return g, ok
 }
 
@@ -208,7 +223,10 @@ func (s *Store) Grant(id string) (Grant, bool) {
 func (s *Store) Allow(id, owner string, permissions []string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	grants := s.readGrants()
+	grants, err := s.readGrants()
+	if err != nil {
+		return err
+	}
 	g := grants[id]
 	g.Owner = owner
 	g.Permissions = append([]string{}, permissions...)
@@ -225,7 +243,10 @@ func (s *Store) Allow(id, owner string, permissions []string) error {
 func (s *Store) Forget(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	grants := s.readGrants()
+	grants, err := s.readGrants()
+	if err != nil {
+		return err
+	}
 	delete(grants, id)
 	return s.writeGrants(grants)
 }
@@ -234,7 +255,10 @@ func (s *Store) Forget(id string) error {
 func (s *Store) AddFolder(id string, folder Folder) (Folder, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	grants := s.readGrants()
+	grants, err := s.readGrants()
+	if err != nil {
+		return Folder{}, err
+	}
 	g, ok := grants[id]
 	if !ok {
 		return Folder{}, errors.New("the member has not allowed this app anything")

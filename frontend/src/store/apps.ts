@@ -5,6 +5,7 @@ import { ensureReady, patchAgent, selectAgent } from './agents';
 import { putSession, sendTo } from './chats';
 import { agentOf, chatOf, fail, set, shown, state, t, toast, type State } from './core';
 import { tryDraft } from '../trial';
+import { draftProgress } from './draftChat';
 import { loadApps } from './portal';
 
 // --- Spark apps: open full-page in the Apps view (apphost.ts carries their calls) ---
@@ -146,16 +147,26 @@ export async function loadMaking() {
 
 export function appDraftStatus(s: State, draft: AppDraft) {
   if (s.startingApps[draft.id]) return 'starting';
-  if (draft.session) {
-    const chat = chatOf(s, draft.agent, draft.session);
-    if (chat.permissions.length || chat.questions.length) return 'waiting';
-    if (chat.busy) return 'working';
-  }
-  return draft.starter ? 'starter' : 'preview';
+  const agent = agentOf(s, draft.agent);
+  const session = agent?.main ? agent.mainSession : draft.session;
+  const shared = !!agent?.main || s.making.some((d) => d.id !== draft.id && d.agent === draft.agent && d.session === session);
+  return draftProgress(draft, chatOf(s, draft.agent, session || ''), shared);
 }
 
-/** A new app gets a conversation of its own. Never send the unrelated text or
- * attachments the member left in the assistant's composer. */
+export function bindDraftChat(id: string, session: string) {
+  if (!state.making.some((d) => d.id === id && d.session !== session)) return;
+  makingRequest++;
+  set({ making: state.making.map((d) => d.id === id ? { ...d, session } : d) });
+}
+
+export function detachDraftChat(agent: string, session: string) {
+  if (!session || !state.making.some((d) => d.agent === agent && d.session === session)) return;
+  makingRequest++;
+  set({ making: state.making.map((d) => d.agent === agent && d.session === session ? { ...d, session: '' } : d) });
+}
+
+/** A new app gets a conversation of its own except on the main assistant.
+ * Never send unrelated text or attachments left in the composer. */
 async function startDraft(draft: AppDraft) {
   const { agent, id, name } = draft;
   if (state.startingApps[id]) return;
@@ -165,10 +176,16 @@ async function startDraft(draft: AppDraft) {
     await ensureReady(agent);
     const created = await api.CreateSession(agent);
     putSession(agent, created);
-    if (agentOf(state, agent)?.main) patchAgent(agent, { mainSession: created.id });
     const session = created.id;
-    makingRequest++;
-    set({ making: state.making.map((d) => d.id === id ? { ...d, session } : d) });
+    if (agentOf(state, agent)?.main) {
+      patchAgent(agent, { mainSession: session });
+      const chat = chatOf(state, agent, session);
+      if (chat.busy || chat.questions.length || chat.permissions.length) {
+        toast(t('appDraftBusy'), 'error');
+        return;
+      }
+    }
+    bindDraftChat(id, session);
     const stillHere = state.view === from.view && !state.dialog && (state.view === 'apps'
       ? state.running === from.running
       : state.agent === from.agent && state.session === from.session && state.trial?.folder === draft.folder);
@@ -199,7 +216,7 @@ export async function makeApp(agent: string, name: string, what: string) {
 /** Return to the actual conversation and preview, without sending a second request. */
 export async function keepMaking(draft: AppDraft, start = false) {
   const status = appDraftStatus(state, draft);
-  if (status === 'starter' && start) return startDraft(draft);
+  if (status === 'starter' && !draft.session && start) return startDraft(draft);
   if (status === 'starting' && !draft.session) return;
   selectAgent(draft.agent, draft.session || '');
   await tryDraft(draft.agent, draft.folder, draft.path);

@@ -1020,7 +1020,8 @@ a normal build.
 and removes a local app before sign-in. It then signs in to the demo,
 pulls a demo app from a GitHub subdirectory, opens it, updates it and
 removes it. It starts a new app from an example and checks for a single
-plain-language request beside the preview.
+plain-language request beside the preview. It resumes that draft, checks
+that the initial request was not repeated and sends a change to the same app.
 
 `-Script tools\smoke\apps.js -Pick tools\smoke\probe-app` opens Spark apps
 in the built window: Hello Spark from the stand-in Portal (the allow dialog,

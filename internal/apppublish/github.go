@@ -153,6 +153,7 @@ func (g *GitHub) Login(ctx context.Context) (string, error) {
 
 // Repo is a repository as GitHub describes it.
 type Repo struct {
+	ID            int64  `json:"id"`
 	FullName      string `json:"full_name"`
 	Private       bool   `json:"private"`
 	DefaultBranch string `json:"default_branch"`

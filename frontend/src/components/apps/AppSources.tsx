@@ -2,13 +2,39 @@
 import { useState } from 'react';
 import { errorText, type AppCard } from '../../api';
 import { IconAlert, IconBranch, IconDownload, IconFolder, IconPlus, IconRefresh } from '../../icons';
-import { addFolderSource, openConnector, openDialog, pullGitHubSource, removeSource, setView, toast, updateSource, useStore, useT } from '../../store';
+import { addFolderSource, checkForUpdate, openConnector, openDialog, pullGitHubSource, removeSource, setView, toast, updateSource, useStore, useT } from '../../store';
 import { Modal, Spinner } from '../Common';
+
+function showConnector(id: string) {
+  setView('connectors');
+  openConnector(id);
+}
+
+// GitHubAccount reads the Portal account directly. The gh command may be
+// switched off or still downloading without preventing a repository read.
+function useGitHubSetup() {
+  const t = useT();
+  const tools = useStore((s) => s.tools);
+  if (!tools?.signedIn) {
+    return { hint: t('appGitHubSignIn'), label: t('portalSignInRow'), open: () => showConnector('portal') };
+  }
+  if (tools.outdated) {
+    return { hint: t('updateRequired'), label: t('updateCheck'), open: () => void checkForUpdate() };
+  }
+  const github = tools.connectors.find((c) => c.id === 'github');
+  if (!github) {
+    return { hint: t('appGitHubMissing'), label: t('portal'), open: () => showConnector('portal') };
+  }
+  if (github.state === 'not_set_up' || (github.state === 'unavailable' && !github.source)) {
+    return { hint: t('appGitHubSetup'), label: t('appGitHubSettings'), open: () => showConnector('tool:github') };
+  }
+  return null;
+}
 
 function sourceMessage(e: unknown, t: ReturnType<typeof useT>) {
   const reason = errorText(e);
   if (reason.includes('efp-app.json') || reason.includes('is not in the folder')) return t('appInvalidSource') + ' ' + reason;
-  if (reason.includes('GitHub connector is not set up')) return t('appGitHubSignIn');
+  if (reason.includes('GitHub connector is not set up')) return t('appGitHubSetup');
   if (reason.includes('enter owner/repository') || reason.includes('could not find or read') ||
       reason.includes('has no branch, tag or commit')) return t('appCheckRepository') + ' ' + reason;
   return reason;
@@ -52,13 +78,13 @@ export function AppActions() {
 
 function GitHubDialog({ close }: { close: () => void }) {
   const t = useT();
-  const signedIn = useStore((s) => s.tools?.signedIn === true);
+  const setup = useGitHubSetup();
   const [repository, setRepository] = useState('');
   const [ref, setRef] = useState('');
   const [dir, setDir] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const valid = !!repository.trim() && signedIn && !busy;
+  const valid = !!repository.trim() && !setup && !busy;
   const pull = async () => {
     if (!valid) return;
     setBusy(true);
@@ -79,20 +105,20 @@ function GitHubDialog({ close }: { close: () => void }) {
         <>
           <span className="grow" />
           <button type="button" className="btn" onClick={close} disabled={busy}>{t('cancel')}</button>
-          {signedIn ? (
+          {!setup ? (
             <button type="submit" form="app-github-form" className="btn primary" data-action="app-pull" disabled={!valid}>
               {busy ? <><Spinner /> {t('appPulling')}</> : t('appPull')}
             </button>
           ) : (
-            <button type="button" className="btn primary" onClick={() => { close(); setView('connectors'); openConnector('portal'); }}>
-              {t('portalSignInRow')}
+            <button type="button" className="btn primary" data-action="app-github-setup" disabled={busy} onClick={() => { close(); setup.open(); }}>
+              {setup.label}
             </button>
           )}
         </>
       )}
     >
       <p className="lead">{t('appGitHubLead')}</p>
-      {!signedIn ? <div className="notice">{t('appGitHubSignIn')}</div> : (
+      {setup ? <div className="notice">{setup.hint}</div> : (
         <form id="app-github-form" autoComplete="off" onSubmit={(e) => { e.preventDefault(); void pull(); }}>
           <label className="field">
             <span>{t('appRepository')}</span>
@@ -148,7 +174,7 @@ export function SourceActions({ app, busy, updating, setUpdating }: {
   app: AppCard; busy: boolean; updating: boolean; setUpdating: (value: boolean) => void;
 }) {
   const t = useT();
-  const signedIn = useStore((s) => s.tools?.signedIn === true);
+  const setup = useGitHubSetup();
   const [removing, setRemoving] = useState(false);
   const update = async () => {
     setUpdating(true);
@@ -166,14 +192,21 @@ export function SourceActions({ app, busy, updating, setUpdating }: {
       <button type="button" className="link-btn" data-action="app-remove" disabled={busy || updating} onClick={() => setRemoving(true)}>
         {t('appSourceRemove')}
       </button>
-      {app.source === 'github' && (
+      {app.source === 'github' && (setup ? (
         <button
-          type="button" className="btn small" data-action="app-update" disabled={busy || updating || !signedIn}
-          title={!signedIn ? t('appGitHubSignIn') : t('appFromGitHub')} onClick={() => void update()}
+          type="button" className="btn small" data-action="app-github-setup" disabled={busy || updating}
+          title={setup.hint} onClick={setup.open}
+        >
+          {setup.label}
+        </button>
+      ) : (
+        <button
+          type="button" className="btn small" data-action="app-update" disabled={busy || updating}
+          title={t('appFromGitHub')} onClick={() => void update()}
         >
           {updating ? <Spinner size={12} /> : <IconRefresh size={12} />} {t('appSourceUpdate')}
         </button>
-      )}
+      ))}
       {removing && <RemoveDialog app={app} close={() => setRemoving(false)} />}
     </div>
   );

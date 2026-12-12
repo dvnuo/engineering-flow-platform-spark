@@ -885,11 +885,12 @@ const toolRow = (id: string, title: string, about: string, source: string, state
   tools: tools.map((name) => ({ name, command: name === 'aws' ? 'efp aws' : name, about: '', size: size / tools.length, installed: state === 'ready' })),
 });
 
+if (query.get('publish') === 'nogithub') mockForms.github.own.values.github_enabled = false;
 let toolRows: ToolConnector[] = [
   toolRow('image_analysis', 'Image analysis', 'Screenshots, photos and diagrams, read through AI Platform', 'member', 'off', ['inspect-image'], 11.4 * (1 << 20)),
   toolRow('jira', 'Jira', 'Issues and projects', 'member', 'ready', ['jira'], 14.2 * (1 << 20)),
   toolRow('confluence', 'Confluence', 'Pages and spaces', 'group', 'off', ['confluence'], 13.8 * (1 << 20)),
-  toolRow('github', 'GitHub', 'Repositories, issues and pull requests', 'member', 'off', ['gh'], 14.5 * (1 << 20)),
+  toolRow('github', 'GitHub', 'Repositories, issues and pull requests', 'member', mockForms.github.own.values.github_enabled ? 'off' : 'not_set_up', ['gh'], 14.5 * (1 << 20)),
   toolRow('jenkins', 'Jenkins', 'Jobs, builds and logs', 'platform', 'off', ['jenkins'], 13.1 * (1 << 20)),
   toolRow('heet', 'HEET', 'HEET requests', 'member', 'off', ['heet'], 12.6 * (1 << 20)),
   // Its settings switch on the phones of this computer too.
@@ -1103,7 +1104,7 @@ async function release(appId: string, kind: AppRelease['kind']): Promise<Managed
 
 const publishReady = (): PublishReady => {
   if (!portalSignedIn) return { ready: false, problem: 'sign in to the EFP Portal first', githubHost: '', account: '', serviceAccount: '', visibilities: [] };
-  if (query.get('publish') === 'nogithub') {
+  if (toolRows.some((row) => row.id === 'github' && row.state === 'not_set_up')) {
     return {
       ready: false, problem: `set up the GitHub connector for ${githubAt} first: apps are published through your GitHub account`,
       githubHost: githubAt, account: '', serviceAccount: '', visibilities: [],
@@ -1222,11 +1223,14 @@ function describeMock(id: string): ConnectorForm {
 function mockConnectorChanged(id: string) {
   const f = mockForms[id];
   const shown = f.mode === 'system' ? f.group : f.own;
-  const configured = shown.values[`${id}_enabled`] === true;
-  toolRows = toolRows.map((c) => (c.id !== id ? c : {
-    ...c, source: f.mode === 'system' ? 'group' : 'member',
-    state: configured ? (c.state === 'not_set_up' ? 'off' : c.state) : c.on ? c.state : 'not_set_up',
-  }));
+  const configured = shown.values[`${id}_enabled`] === true &&
+    (id !== 'github' || !!String(shown.values.github_api_token ?? '').trim());
+  toolRows = toolRows.map((c) => {
+    if (c.id !== id) return c;
+    const on = c.on && (id !== 'github' || configured);
+    const state = configured ? (c.state === 'not_set_up' ? 'off' : c.state) : on ? c.state : 'not_set_up';
+    return { ...c, source: f.mode === 'system' ? 'group' : 'member', on, state };
+  });
   emit('tools:status', toolsStatus());
 }
 
@@ -1737,6 +1741,7 @@ const mock: Api = {
   async DeleteSession(agent, sessionId) {
     if (agents.find((a) => a.name === agent)?.mainSession === sessionId) throw 'the main assistant has one conversation, which is not deleted';
     conversations(agent).delete(sessionId);
+    drafts = drafts.map((d) => d.agent === agent && d.session === sessionId ? { ...d, session: '' } : d);
   },
   async SearchChats(agent, q) {
     await sleep(90);

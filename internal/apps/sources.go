@@ -21,6 +21,7 @@ type Source struct {
 	Folder string `json:"folder,omitempty"`
 	Host   string `json:"host,omitempty"`
 	Repo   string `json:"repo,omitempty"`
+	RepoID int64  `json:"repoId,omitempty"`
 	Ref    string `json:"ref,omitempty"`
 	Dir    string `json:"dir,omitempty"`
 	Commit string `json:"commit,omitempty"`
@@ -134,12 +135,24 @@ func (s *Store) RemoveSource(id string) error {
 		return ErrSourceGone
 	}
 	src := list[i]
-	grants := s.readGrants()
-	delete(grants, id)
-	if err := s.writeGrants(grants); err != nil {
+	grants, err := s.readGrants()
+	if err != nil {
 		return err
 	}
+	// Revoke before unlinking so a crash cannot leave a grant behind for
+	// the next import. Restore it if the index write fails.
+	previous, granted := grants[id]
+	if granted {
+		delete(grants, id)
+		if err := s.writeGrants(grants); err != nil {
+			return err
+		}
+	}
 	if err := writeJSON(s.sourceIndex(), slices.Delete(list, i, i+1)); err != nil {
+		if granted {
+			grants[id] = previous
+			return errors.Join(err, s.writeGrants(grants))
+		}
 		return err
 	}
 	if src.Digest != "" {

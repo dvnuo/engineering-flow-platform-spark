@@ -33,6 +33,7 @@ type commit struct {
 }
 
 type repository struct {
+	id                       int64
 	owner, name, description string
 	private                  bool
 	branch                   string
@@ -110,7 +111,9 @@ func (g *GitHub) newRepository(name, description string, private bool) *reposito
 	if g.repos == nil {
 		g.repos = map[string]*repository{}
 	}
+	g.repoSeq++
 	r := &repository{
+		id:    g.repoSeq,
 		owner: g.login(), name: name, description: description, private: private, branch: "main",
 		refs: map[string]string{}, blobs: map[string][]byte{}, trees: map[string][]entry{}, commits: map[string]commit{},
 		collaborators: map[string]string{}, invited: map[string]string{},
@@ -191,7 +194,7 @@ func (g *GitHub) Advance(full string, files map[string][]byte) {
 
 func (g *GitHub) describeRepo(r *repository) map[string]any {
 	return map[string]any{
-		"full_name": r.full(), "name": r.name, "private": r.private, "default_branch": r.branch,
+		"id": r.id, "full_name": r.full(), "name": r.name, "private": r.private, "default_branch": r.branch,
 		"description": r.description, "html_url": "https://github.example/" + r.full(),
 	}
 }

@@ -18,6 +18,7 @@ import (
 // PulledApp is one app directory at a fixed commit. Ref remembers the
 // branch, tag or revision to look up the next time the member asks.
 type PulledApp struct {
+	RepoID int64  // immutable even when the name is reused by a different repository
 	Repo   string // owner/name on the connector's host
 	Ref    string
 	Dir    string // relative to the repository root, "" for the root itself
@@ -102,9 +103,10 @@ func (g *GitHub) PullApp(ctx context.Context, repository, ref, dir string) (Pull
 	if !found {
 		return PulledApp{}, fmt.Errorf("the GitHub connector could not find or read %s", name)
 	}
-	if strings.EqualFold(meta.FullName, name) {
-		name = meta.FullName
+	if meta.ID <= 0 || !strings.EqualFold(meta.FullName, name) {
+		return PulledApp{}, errors.New("GitHub did not confirm the repository identity")
 	}
+	name = meta.FullName
 	if ref == "" {
 		ref = meta.DefaultBranch
 		if !validRef(ref) {
@@ -144,7 +146,16 @@ func (g *GitHub) PullApp(ctx context.Context, repository, ref, dir string) (Pull
 	if err != nil {
 		return PulledApp{}, err
 	}
-	return PulledApp{Repo: name, Ref: ref, Dir: dir, Commit: resolved.SHA, Files: files}, nil
+	// All requests used a name. Check it still denotes the same repository
+	// before associating the downloaded files with existing app permissions.
+	current, found, err := reader.Repository(ctx, owner, repo)
+	if err != nil {
+		return PulledApp{}, err
+	}
+	if !found || current.ID != meta.ID || !strings.EqualFold(current.FullName, name) {
+		return PulledApp{}, errors.New("the GitHub repository changed during download; try again")
+	}
+	return PulledApp{RepoID: meta.ID, Repo: name, Ref: ref, Dir: dir, Commit: resolved.SHA, Files: files}, nil
 }
 
 type pullEntry struct {

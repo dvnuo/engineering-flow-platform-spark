@@ -28,13 +28,14 @@ function useWhen() {
 // --- the apps being made, in the Apps view ---
 
 export const draftLabels = {
+  started: 'appDraftStarted',
   starting: 'appDraftStarting', working: 'appDraftWorking', waiting: 'appDraftWaiting', starter: 'appDraftStarter', preview: 'appDraftPreview',
 } as const;
 
 export function DraftRow({ draft }: { draft: AppDraft }) {
   const t = useT();
   const status = useStore((s) => appDraftStatus(s, draft));
-  const shown = useStore((s) => s.trial?.folder === draft.folder);
+  const shown = useStore((s) => s.trial?.agent === draft.agent && s.trial.folder === draft.folder);
   return (
     <div
       className={`nav-row${shown ? ' open' : ''}`} data-draft={draft.id} title={draft.problem || t(draftLabels[status])}
@@ -61,7 +62,7 @@ export function MakingSection() {
 function DraftCard({ draft }: { draft: AppDraft }) {
   const t = useT();
   const when = useWhen();
-  const trying = useStore((s) => s.trial?.folder === draft.folder && s.trial.busy);
+  const trying = useStore((s) => s.trial?.agent === draft.agent && s.trial.folder === draft.folder && s.trial.busy);
   const who = useStore((s) => nameAmong(s.agents, draft.agent));
   const status = useStore((s) => appDraftStatus(s, draft));
   const signedIn = useStore((s) => s.tools?.signedIn === true);

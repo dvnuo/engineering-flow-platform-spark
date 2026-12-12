@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -159,12 +160,14 @@ func (a *App) pullSource(src apps.Source) (AppCard, error) {
 	if err != nil {
 		return AppCard{}, err
 	}
-	id := sourceID("github", strings.ToLower(host+"/"+pulled.Repo), pulled.Ref, pulled.Dir)
+	// A repository name may be reused. Scope grants, app data and snapshots
+	// to the immutable repository as well as the member's chosen path.
+	id := sourceID("github", strings.ToLower(host+"/"+pulled.Repo), strconv.FormatInt(pulled.RepoID, 10), pulled.Ref, pulled.Dir)
 	updating := src.ID != ""
-	if updating && src.ID != id {
+	if updating && (src.ID != id || src.RepoID != pulled.RepoID) {
 		return AppCard{}, errors.New("the GitHub source changed; add it separately")
 	}
-	src = apps.Source{ID: id, Host: host, Repo: pulled.Repo, Ref: pulled.Ref, Dir: pulled.Dir, Commit: pulled.Commit}
+	src = apps.Source{ID: id, Host: host, Repo: pulled.Repo, RepoID: pulled.RepoID, Ref: pulled.Ref, Dir: pulled.Dir, Commit: pulled.Commit}
 
 	// Serve the archive as-is. Never extract an untrusted path to disk.
 	var buf bytes.Buffer

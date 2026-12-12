@@ -67,7 +67,8 @@ computer (`internal/hosttools/askimage.go`), counted as one of its runs.
   with several apps, enter the directory holding the app's `efp-app.json`.
   In demo mode, try `demo-member/spark-examples` with directory `apps/hello`.
   **Update** fetches that same source again. A failed download or an invalid
-  manifest leaves the previous copy in place.
+  manifest leaves the previous copy in place. If another repository takes
+  the same name, add it separately. It gets its own app data and permissions.
 
 Both paths require a Spark app with `"type": "spark"` and an HTML entry
 page. Spark neither runs a build script nor publishes anything on import.

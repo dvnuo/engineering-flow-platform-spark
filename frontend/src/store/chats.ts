@@ -7,7 +7,8 @@ import {
 import { joinPastes } from '../pastedText';
 import { mergeQuotes } from '../quotes';
 import { ensureReady, openSession } from './agents';
-import { loadMaking } from './apps';
+import { bindDraftChat, detachDraftChat, loadMaking } from './apps';
+import { editorDraft } from './draftChat';
 import { dropDraftHistory, moveDraftHistory, setDraft, withAttachments } from './composer';
 import { agentOf, chatKey, chatOf, emptyChat, fail, set, state, updateChat, type Draft, type Pending } from './core';
 import { afterRead, fitsCommand } from './echoes';
@@ -69,6 +70,7 @@ export async function loadSessions(agent: string) {
 }
 
 export function putSession(agent: string, session: Session, removed = false) {
+  if (removed) detachDraftChat(agent, session.id);
   // The level picked here has been said back: the conversation's own decides from now on.
   if (session.level && chatOf(state, agent, session.id).level === session.level) {
     updateChat(agent, session.id, (c) => ({ ...c, level: undefined }));
@@ -195,6 +197,7 @@ export function onStatus(s: SessionStatus) {
 
 /** A turn is over: the member is told, and what waited for it goes. */
 function ended(agent: string, session: string) {
+  if (chatOf(state, agent, session).activeApp) updateChat(agent, session, (c) => ({ ...c, activeApp: undefined }));
   turnEnded(agent, session);
   queueAtTurnEnd(agent, session);
   if (session && state.making.some((d) => d.agent === agent && d.session === session)) void loadMaking();
@@ -241,7 +244,7 @@ export function moveDraft(agent: string, id: string) {
   const coming = from?.pending ?? [];
   // A message on its way keeps the conversation it arrives in busy, as it did the draft.
   chats[to] = held
-    ? { ...held, pending: [...held.pending, ...coming], queue: [...held.queue, ...(from?.queue ?? [])], busy: held.busy || coming.some((p) => !p.error), live: true }
+    ? { ...held, pending: [...held.pending, ...coming], queue: [...held.queue, ...(from?.queue ?? [])], busy: held.busy || coming.some((p) => !p.error), activeApp: from?.activeApp ?? held.activeApp, live: true }
     : { ...(from ?? emptyChat), live: true };
   delete chats[at];
   // A pasted text of the draft that is open beside the conversation follows it, under the name it has there.
@@ -274,7 +277,7 @@ const creating = new Map<string, Promise<string>>();
 
 /** Sends the user's message in the open conversation, creating the conversation when it is new. */
 export function send(text: string, attachments: Attachment[] = []) {
-  return sendTo(state.agent, state.session, text, attachments);
+  return sendTo(state.agent, state.session, text, attachments, editorDraft(state));
 }
 
 export async function sendTo(agent: string, session: string, text: string, attachments: Attachment[], appDraft?: string) {
@@ -289,7 +292,7 @@ export async function sendTo(agent: string, session: string, text: string, attac
     id: `local-${++localId}`, text: full, error: '', appDraft,
     afterId: chat.messages.length ? chat.messages[chat.messages.length - 1].id : '',
   };
-  updateChat(agent, session, (c) => ({ ...c, pending: [...c.pending, pending], busy: true, error: '', loaded: true }));
+  updateChat(agent, session, (c) => ({ ...c, pending: [...c.pending, pending], busy: true, activeApp: appDraft, error: '', loaded: true }));
 
   try {
     await ensureReady(agent);
@@ -324,8 +327,13 @@ export async function sendTo(agent: string, session: string, text: string, attac
     // The level as it is when the message goes, which a conversation that keeps rules of its own has none of.
     const level = ownRules(agent, session) ? '' : levelOf(agent, session);
     const args = [agent, session, full, agentOf(state, agent)?.model ?? '', effortOf(state, agent), level] as const;
-    if (appDraft) await api.SendAppMessage(appDraft, ...args);
-    else await api.SendMessage(...args);
+    if (appDraft) {
+      // The new conversation is already on screen. Keep follow-ups queued
+      // during the first send bound to the same app, including legacy drafts.
+      if (!draft) bindDraftChat(appDraft, session);
+      await api.SendAppMessage(appDraft, ...args);
+      bindDraftChat(appDraft, session);
+    } else await api.SendMessage(...args);
     const at = holding(agent, pending.id, session);
     updateChat(agent, at, (c) => ({ ...c, pending: c.pending.map((p) => (p.id === pending.id ? { ...p, kept: true } : p)) }));
     // In doubt, it may have come and its turn ended before its send answered.
@@ -340,6 +348,7 @@ export async function sendTo(agent: string, session: string, text: string, attac
     updateChat(agent, at, (c) => ({
       ...c,
       busy: (running || moved) && c.busy,
+      activeApp: c.activeApp === appDraft ? chat.activeApp : c.activeApp,
       pending: failed(c.pending, pending, errorText(e)),
     }));
     // A message of the same words now in doubt may already have had its turn.
@@ -401,6 +410,7 @@ export async function resend(p: Pending) {
  */
 export async function resendFrom(messageId: string, text: string, files: Attachment[]): Promise<boolean> {
   const { agent, session } = state;
+  const appDraft = editorDraft(state);
   if (!agent || !session || (!text.trim() && files.length === 0)) return false;
   try {
     await ensureReady(agent);
@@ -409,7 +419,7 @@ export async function resendFrom(messageId: string, text: string, files: Attachm
     fail(e);
     return false;
   }
-  if (state.agent === agent && state.session === session) await sendTo(agent, session, text, files);
+  if (state.agent === agent && state.session === session) await sendTo(agent, session, text, files, appDraft);
   return true;
 }
 
@@ -482,6 +492,7 @@ export async function deleteSession(agent: string, id: string): Promise<boolean>
     fail(e);
     return false;
   }
+  detachDraftChat(agent, id);
   const current = state.sessions[agent];
   if (current) set({ sessions: { ...state.sessions, [agent]: { ...current, list: current.list.filter((s) => s.id !== id) } } });
   if (state.agent === agent && state.session === id) set({ session: '' });

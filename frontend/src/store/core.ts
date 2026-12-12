@@ -35,6 +35,7 @@ export interface Pending {
 
 /** A message written while a turn runs, which waits for the turn to end. */
 export interface Queued {
+  appDraft?: string; // the app shown when this message was queued
   id: string;
   text: string;
   files: Attachment[];
@@ -43,6 +44,7 @@ export interface Queued {
 }
 
 export interface Chat {
+  activeApp?: string; // which app owns the current turn in a shared conversation
   /** The permission level picked here that the conversation has not said back yet (levelOf). */
   level?: import('../api').Level;
   messages: Message[];

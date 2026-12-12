@@ -169,3 +169,25 @@ func (d *Drafts) Remove(id string) error {
 	list = slices.DeleteFunc(list, func(item Draft) bool { return item.ID == id })
 	return d.save(list)
 }
+
+// DetachSession leaves the apps on disk when their conversation is deleted.
+// More than one app may have used the main assistant's one conversation.
+func (d *Drafts) DetachSession(agent, session string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	list, err := d.load()
+	if err != nil {
+		return err
+	}
+	changed := false
+	for i, draft := range list {
+		if draft.Agent == agent && draft.Session == session && session != "" {
+			list[i].Session = ""
+			changed = true
+		}
+	}
+	if changed {
+		return d.save(list)
+	}
+	return nil
+}

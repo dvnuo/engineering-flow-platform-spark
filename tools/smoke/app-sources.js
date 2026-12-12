@@ -45,8 +45,8 @@
     await until('the folder to disappear', () => !one(local) && !one('.modal'));
     await report('Local app added, opened and removed before sign-in');
 
-    await click('.rail [data-nav="connectors"]');
-    await click('[data-connector="portal"]');
+    await click('[data-action="app-github"]');
+    await click('[data-action="app-github-setup"]');
     await click('[data-action="portal-sign-in"]');
     await until('Portal sign-in', () => one('[data-action="portal-sign-out"]'));
     await click('.rail [data-nav="apps"]');
@@ -74,6 +74,13 @@
     await report('GitHub app pulled, opened, updated and removed');
 
     // Pick an example and start once. No second Send, and the build instructions stay out of chat.
+    const app = window.go.desktop.App;
+    const send = app.SendAppMessage.bind(app);
+    const requests = [];
+    app.SendAppMessage = (...args) => {
+      requests.push(args);
+      return send(...args);
+    };
     await click('[data-action="app-new"]');
     await until('the examples', () => all('[data-action="app-example"]').length >= 2);
     all('[data-action="app-example"]')[1].click();
@@ -86,6 +93,24 @@
     await until('the app preview beside the conversation', () => one('.trial .trial-slot') && one('.trial-host iframe.app-frame'));
     expect(all('.msg.user:not(.pending)').filter((row) => row.innerText.includes(what)).length === 1, 'request sent twice');
     await report('New app request sent once, preview opened');
+    expect(requests.length === 1, 'unexpected number of app requests');
+    const [draft, agent, session] = requests[0];
+    await until('the assistant to finish', () => one('.composer .send:not(.stop):not(.steer)'));
+    await click('.rail [data-nav="apps"]');
+    const resume = await until('the draft to resume', () => one('.card[data-draft="' + draft + '"] :is([data-action="draft-continue"],[data-action="draft-try"]):not(:disabled)'));
+    resume.click();
+    await until('the original conversation and preview', () => one('.trial .trial-slot') && one('.composer textarea') &&
+      all('.msg.user:not(.pending)').some((row) => row.innerText.includes(what)));
+    expect(requests.length === 1, 'resuming a draft sent its initial request again');
+    const box = one('.composer textarea');
+    const followUp = 'Change the heading to Weekly notes';
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, followUp);
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    await click('.composer .send:not(.stop):not(.steer)');
+    await until('a follow-up request', () => all('.msg.user:not(.pending)').some((row) => row.innerText.includes(followUp)));
+    expect(requests.length === 2 && requests[1][0] === draft && requests[1][1] === agent &&
+      requests[1][2] === session && requests[1][3] === followUp, 'modification was not sent to the same draft and conversation');
+    await report('Resuming did not resend the original request, modification reached the same draft');
     await report('PASSED');
   } catch (e) {
     await report('FAILED ' + (e.stack || e));

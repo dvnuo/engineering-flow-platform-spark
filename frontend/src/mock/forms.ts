@@ -23,6 +23,16 @@ const awsAccounts = [
 type MockForm = { managed: boolean; mode: 'custom' | 'system'; items: FormItem[]; own: ConnectorBody; group: ConnectorBody };
 
 export const mockForms: Record<string, MockForm> = {
+  github: {
+    managed: false, mode: 'custom',
+    items: [
+      field('toggle', 'github_enabled', '启用'),
+      field('text', 'github_base_url', 'GitHub API Base URL', { placeholder: 'https://api.github.com' }),
+      field('secret', 'github_api_token', 'API Token'),
+    ],
+    own: { values: { github_enabled: true, github_base_url: '', github_api_token: 'made-up-github-token' }, rows: {} },
+    group: { values: {}, rows: {} },
+  },
   image_analysis: {
     managed: true, mode: 'custom',
     items: [

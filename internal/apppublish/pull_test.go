@@ -34,7 +34,7 @@ func TestPullAppReadsOnlyTheChosenFolderAtOneCommit(t *testing.T) {
 				const repo = "/api/v3/repos/alice/tools"
 				switch r.URL.RequestURI() {
 				case repo:
-					fmt.Fprint(w, `{"full_name":"Alice/Tools","default_branch":"master"}`)
+					fmt.Fprint(w, `{"id":191,"full_name":"Alice/Tools","default_branch":"master"}`)
 				case repo + "/commits/" + tc.wantRef:
 					fmt.Fprintf(w, `{"sha":"%s","commit":{"tree":{"sha":"%s"}}}`, commit, tree)
 				case repo + "/git/trees/" + tree + "?recursive=1":
@@ -64,7 +64,7 @@ func TestPullAppReadsOnlyTheChosenFolderAtOneCommit(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := PulledApp{Repo: "Alice/Tools", Ref: tc.wantRef, Dir: tc.wantDir, Commit: commit,
+			want := PulledApp{RepoID: 191, Repo: "Alice/Tools", Ref: tc.wantRef, Dir: tc.wantDir, Commit: commit,
 				Files: []File{{"efp-app.json", manifest}, {"index.html", page}}}
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("got %+v, want %+v", got, want)
