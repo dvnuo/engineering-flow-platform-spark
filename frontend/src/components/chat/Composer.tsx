@@ -10,6 +10,7 @@ import { useChatLook } from '../../chatlook';
 import { newPaste, PASTE_THRESHOLD } from '../../pastedText';
 import { mergeQuotes } from '../../quotes';
 import { readTopicQuote } from '../../topics';
+import { useTopics } from '../../store/topics';
 import { isMac } from '../../platform';
 import type { Key } from '../../i18n';
 import { LEVELS, type Level } from '../../api';
@@ -128,8 +129,16 @@ export function Composer({ agent, chat, session }: { agent: AgentView; chat: Cha
   const [pick, setPick] = useState(0);
   const [menuOff, setMenuOff] = useState(false); // the user closed the slash menu with Escape
   const single = useStore((s) => s.single !== null);
-  const area = useAutoHeight(text, 260, useChatLook());
-  const topic = useTopicPicker(agent.name, session, text, area);
+  const topics = useTopics(agent.name, session);
+  // A message waits for the turn that runs, but not for one that itself waits
+  // for the member (a permission, a question): there it would wait for ever.
+  const nowKeys = isMac ? '⌘Enter' : 'Ctrl+Enter';
+  const waitsFor = (c: Chat) => c.busy && c.permissions.length === 0 && c.questions.length === 0;
+  const waits = waitsFor(chat);
+  const placeholder = waits ? t('placeholderBusy', { keys: nowKeys })
+    : t(topics.length ? 'placeholderTopics' : 'placeholder', { agent: shownName(agent) });
+  const area = useAutoHeight(text || placeholder, 260, useChatLook());
+  const topic = useTopicPicker(topics, text, area);
   const voice = useVoice(key, agent, area);
   const commands = useStore((s) => s.commands[agent.name]) ?? noCommands;
   const models = useStore((s) => s.models[agent.name]);
@@ -225,12 +234,6 @@ export function Composer({ agent, chat, session }: { agent: AgentView; chat: Cha
 
   // A recalled topic is background for a request, never a request on its own.
   const canSend = (text.trim().length > 0 || files.length > 0 || pastes.length > 0 || quotes.some((q) => !readTopicQuote(q))) && agent.sandbox !== 'missing';
-
-  // A message waits for the turn that runs, but not for one that itself waits
-  // for the member (a permission, a question): there it would wait for ever.
-  const nowKeys = isMac ? '⌘Enter' : 'Ctrl+Enter';
-  const waitsFor = (c: Chat) => c.busy && c.permissions.length === 0 && c.questions.length === 0;
-  const waits = waitsFor(chat);
 
   // now: not to wait for the turn that runs, but to join it.
   const submit = (now = false) => {
@@ -544,7 +547,7 @@ export function Composer({ agent, chat, session }: { agent: AgentView; chat: Cha
         )}
         <textarea
           ref={area} rows={1} value={text} spellCheck={false}
-          placeholder={waits ? t('placeholderBusy', { keys: nowKeys }) : t('placeholder', { agent: shownName(agent) })}
+          placeholder={placeholder}
           aria-controls={topic.controls} aria-activedescendant={topic.descendant}
           onChange={(e) => {
             change(e.target.value);
@@ -562,7 +565,6 @@ export function Composer({ agent, chat, session }: { agent: AgentView; chat: Cha
           <Menu items={plus} className="icon-btn plus-btn" up title={t('attach')} disabled={copying}>
             <IconPlus />
           </Menu>
-          {!menuOpen && topic.button}
           {copying && <span className="composer-note">{t('attachCopying')}</span>}
           <span className="grow" />
           {!single && voice.button}

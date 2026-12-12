@@ -125,6 +125,7 @@ export const en: typeof hans = {
   greeting: 'What would you like to do today?',
   greetingSub: 'Working in {agent}; the project folder is {folder}',
   placeholder: 'Message {agent}, or type / for commands and skills',
+  placeholderTopics: 'Message {agent}, type # for topics or / for commands and skills',
   placeholderNoAgent: 'Pick or create an assistant on the left first',
   send: 'Send',
   voiceTitle: 'Dictation',
