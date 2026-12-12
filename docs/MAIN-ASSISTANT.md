@@ -11,6 +11,7 @@ main assistant…** (its menu) puts everything back as it was.
 **Contents** ([all documents](../README.md#documentation))
 
 - [Its conversation](#its-conversation)
+- [Topics](#topics)
 - [Errands](#errands)
 - [What it is told and its model](#what-it-is-told-and-its-model)
 - [What it keeps, and work with nobody there](#what-it-keeps-and-work-with-nobody-there)
@@ -34,6 +35,37 @@ assistant as the member calls it, and renamed with it while it still has
 a name Spark gave it (the assistant's name or one of its last five display
 names); a rename made while the main assistant is not connected is made when
 it connects. The main assistant is not in the list of the Assistants view.
+
+## Topics
+
+**Recent topics** sits below search in the main assistant’s list column.
+It shows up to four subjects, pinned ones first, with a line from the
+latest answer or errand report. **All** searches both titles and those
+lines, including archived topics. The menu on a row renames, pins,
+archives or restores a topic. To combine two, choose **Merge topics**,
+pick the one whose name to keep and confirm. These choices stay on this
+computer for this conversation. They leave the messages unchanged.
+
+Click a topic or type `#` (also `＃`) in the message box. Type part of a
+title to narrow the list, move with the arrow keys, and choose with Enter
+or Tab. Escape dismisses the picker. Choose several to compare them.
+Each reference applies to the message being written. Open it to check
+the excerpts, or remove it with the cross. With just a topic selected,
+add a question before sending. The next draft starts without references.
+
+Spark groups the visible transcript locally, without a second model call.
+It uses the first request, shared words, short follow-ups and errand
+receipts. An explicit reference identifies the topic by its first
+message. The list can group similar subjects together or miss a change
+of subject. It does not measure what is in the model’s context window.
+
+The reference quotes up to six excerpts from the selected topic, including
+its original request and most recent question, answer and errand report
+when available. Each is shortened to at most 320 characters. They travel
+with the message like other quotations, including when queued. A topic
+can therefore bring back earlier words after compaction. It does not open
+a separate conversation or give permission to repeat an earlier action.
+The main assistant can still use `efp recall` for more detail.
 
 ## Errands
 

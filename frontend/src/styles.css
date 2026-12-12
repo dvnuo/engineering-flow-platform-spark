@@ -538,6 +538,12 @@ button.session-group:hover { color: var(--text); }
 .bubble .quoted { margin: 2px 0 6px; padding-left: 9px; border-left: 2px solid var(--faint); }
 .bubble .quoted:last-child { margin-bottom: 2px; }
 .bubble .quoted > svg { display: none; }
+.topic-quote .quoted-text { display: block; padding: 0; background: none; border: none; text-align: left; font-family: inherit; }
+.topic-quote-head { display: flex; align-items: baseline; gap: 8px; }
+.topic-quote-head strong { color: var(--text); font-weight: 600; }
+.topic-quote-head span { flex: 0 0 auto; margin-left: auto; font-size: 12px; }
+.topic-quote-last { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.topic-quote button:hover strong { text-decoration: underline; }
 .paste-open { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 2px 0; font: inherit; text-align: left; min-width: 0; }
 .paste-open > span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .paste-open .muted { white-space: nowrap; }

@@ -77,6 +77,47 @@
   const lines = () => all('.thread [data-connector-note]');
 
   const checks = {
+    // Run with ?main=1. Start from an empty conversation so the first send
+    // also tests the transition from the unnamed draft to the main session.
+    async topics() {
+      await until('the main assistant to connect', ready);
+      await say('Spark 发版还差什么？');
+      await say('Portal 登录为什么超时？');
+      const row = (title) => all('.topic-row .topic-reference').find((el) => el.querySelector('.topic-title').textContent.includes(title));
+      const box = one('.composer textarea');
+      const refs = () => all('.composer [data-topic-quote]');
+      const pick = () => one('.topic-picker [role=option]');
+      const key = (key) => box.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      const release = await until('the earlier topic', () => row('Spark 发版'));
+      expect(!!row('Portal 登录'), 'topics: switching projects leaves both topics in the second column');
+      release.click();
+      await until('the selected reference', () => refs().length === 1);
+      expect(one('.composer .send').disabled, 'topics: history alone cannot submit a request');
+      fill(box, '继续＃Portal');
+      await until('a full-width hash to find the login topic', () => pick()?.textContent.includes('Portal 登录'));
+      key('Enter');
+      await until('both references', () => refs().length === 2);
+      expect(box.value === '继续', 'topics: confirming removes only the completion');
+      refs().find((el) => el.textContent.includes('Portal 登录')).querySelector('.chip-x').click();
+      await until('only the earlier reference', () => refs().length === 1);
+      const app = window.go.desktop.App;
+      const original = app.SendMessage;
+      const calls = tap('SendMessage');
+      try {
+        key('Enter');
+        await until('a request with history', () => calls.length);
+        const text = calls[0][2];
+        expect(text.includes('Spark 发版还差什么？') && !text.includes('Portal 登录') && text.endsWith('继续'),
+          'topics: only the selected history travels with this request', text);
+        await until('the new turn to finish', idle);
+        expect(!refs().length && !box.value && !!one('.thread [data-topic-quote]'), 'topics: history stays with the sent message only');
+        expect(!row('继续'), 'topics: a cited follow-up does not start another topic');
+        expect(!lastReply()?.textContent.includes('[Spark topic '), 'topics: the stand-in speaks about the new request only');
+      } finally {
+        app.SendMessage = original;
+      }
+    },
+
     // The separator has to cover the actual border, even after the list changes width.
     async sidebar() {
       await until('the main assistant to connect', ready);

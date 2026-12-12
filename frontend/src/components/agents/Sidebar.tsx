@@ -13,6 +13,7 @@ import {
 } from '../../icons';
 import { Menu, Spinner, type MenuItem } from '../Common';
 import { errandOver, groupEnded, groupOf } from './errandHistory';
+import { Topics } from './Topics';
 
 type Activity = 'waiting' | 'busy' | 'unread' | '';
 
@@ -336,7 +337,7 @@ function Notes() {
   );
 }
 
-/** The main assistant's conversation, its handed-over work and the member's notes. */
+/** The main assistant's conversation, recent topics, handed-over work and the member's notes. */
 function MainPane({ name }: { name: string }) {
   const t = useT();
   const agent = useStore((s) => agentOf(s, name));
@@ -381,6 +382,7 @@ function MainPane({ name }: { name: string }) {
           <FoundList agent={agent} sessions={sessions} found={search.found} cursor={search.at} />
         ) : (
           <>
+            <Topics key={`topics-${name}`} name={name} />
             <Errands key={name} name={name} />
             <Notes />
           </>
