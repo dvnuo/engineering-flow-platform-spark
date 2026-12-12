@@ -174,19 +174,30 @@ func (a *App) SaveSchedule(s schedule.Schedule) (ScheduleView, error) {
 	} else {
 		var refused error
 		saved, ok, err := st.UpdateSchedule(s.ID, func(old *schedule.Schedule) bool {
+			// A watch needs its own run from the moment it is switched on.
+			// A run of the previous rule cannot start checking for it.
+			if watch && s.On && (!old.On || old.Rule.Kind != schedule.Watch) && old.Busy() {
+				refused = errors.New("its run before is still going")
+				return false
+			}
 			s.Created, s.Runs, s.Last, s.Origin, s.Chat = old.Created, old.Runs, old.Last, old.Origin, old.Chat
-			if !s.On {
+			sameRule := reflect.DeepEqual(old.Rule, s.Rule)
+			if !s.On && sameRule {
 				s.Ended, s.EndedWhy = old.Ended, old.EndedWhy
 			}
 			if old.Proposed {
 				replaces = old.Replaces // confirmed now: the one it takes the place of goes
 			}
-			if !reflect.DeepEqual(old.Rule, s.Rule) || (s.On && !old.On) {
+			if !sameRule || (s.On && !old.On) {
 				s.Last = now
 				if s.On && !watch && schedule.Next(s.Rule, now).IsZero() {
 					refused = passed
 					return false
 				}
+			} else if old.Chat && (old.Busy() || old.EndedWhy != "") && (!s.On || watch) {
+				// An edit while a follow-up is running or already over belongs
+				// to the member. Its previous run must not remove the edit.
+				s.Last = now
 			}
 			// A watch switched on starts, unless it goes on already.
 			startWatch = watch && s.On && !old.Busy()
@@ -363,12 +374,16 @@ func (a *App) closeLeftRuns(st *store.Store) {
 // time has passed: one saved before Spark said why a schedule is off, which
 // would read as paused with nothing to resume. It ended with its latest run.
 func endPastOnce(st *store.Store, now time.Time) {
+	past := func(s schedule.Schedule) bool {
+		return s.Rule.Kind == schedule.Once && !s.On && !s.Proposed && s.EndedWhy == "" &&
+			len(s.Runs) > 0 && !s.Last.After(s.Runs[0].Started) && schedule.Next(s.Rule, now).IsZero()
+	}
 	for _, s := range st.Schedules() {
-		if s.Rule.Kind != schedule.Once || s.On || s.Proposed || s.EndedWhy != "" || len(s.Runs) == 0 || !schedule.Next(s.Rule, now).IsZero() {
+		if !past(s) {
 			continue
 		}
 		_, _, _ = st.UpdateSchedule(s.ID, func(s *schedule.Schedule) bool {
-			if s.On || s.Proposed || s.EndedWhy != "" || len(s.Runs) == 0 {
+			if !past(*s) {
 				return false
 			}
 			s.End(schedule.EndedOnce, s.Runs[0].Started)
@@ -479,22 +494,58 @@ func (a *App) checkSchedules(now time.Time) {
 	}
 }
 
-// endedKeep is how long a schedule set up from the chat is kept after it
-// ended; then Spark removes it.
+// completedFollowUp picks only a successful run from the current main
+// conversation. A once schedule ends when due, even before its turn starts,
+// so its end alone says nothing about whether the member got a result.
+func completedFollowUp(s schedule.Schedule, main store.Agent) bool {
+	if !main.Main || s.Agent != main.Name || !s.Chat || s.Origin == "" || s.Origin != main.MainSession || s.App != "" ||
+		s.On || s.Proposed || s.Ended.IsZero() || s.Busy() || len(s.Runs) == 0 {
+		return false
+	}
+	run := s.Runs[0]
+	if run.Outcome != schedule.Done || run.Ended.IsZero() || run.Session != s.Origin || s.Last.After(run.Started) {
+		return false
+	}
+	switch s.Rule.Kind {
+	case schedule.Once:
+		// A manual retry counts only after this rule actually came due.
+		// Running it by hand to try it out never consumes its one time.
+		due := schedule.Next(s.Rule, time.Time{})
+		if s.EndedWhy != schedule.EndedOnce || due.IsZero() || due.After(run.Started) {
+			return false
+		}
+		for _, attempt := range s.Runs {
+			if !attempt.Due.IsZero() {
+				return attempt.Due.Equal(due) && !s.Last.After(attempt.Started)
+			}
+		}
+		return false
+	case schedule.Watch:
+		return s.EndedWhy == schedule.EndedDone && run.Checks > 0
+	}
+	return false
+}
+
+// endedKeep is how long the other schedules set up from the chat are kept
+// after they end.
 const endedKeep = 7 * 24 * time.Hour
 
 // sweepEvery is how often the scheduler looks for ended schedules to remove.
 const sweepEvery = time.Hour
 
-// sweepEnded removes the schedules the assistant set up from the chat that
-// ended more than endedKeep ago, at most once each sweepEvery; it says
-// whether it removed any. What the member made, and what is paused, stays.
+// sweepEnded also catches successful follow-ups from before this version,
+// or left behind if Spark closed just as a run ended.
 func (a *App) sweepEnded(now time.Time) bool {
 	if last := a.swept.Load(); last != 0 && now.Sub(time.Unix(0, last)) < sweepEvery {
 		return false
 	}
 	a.swept.Store(now.UnixNano())
-	gone, _ := a.data().RemoveSchedules(func(s schedule.Schedule) bool {
+	st := a.data()
+	endPastOnce(st, now)
+	gone, _ := st.RemoveSchedules(func(s schedule.Schedule, main store.Agent) bool {
+		if completedFollowUp(s, main) {
+			return true
+		}
 		return s.Chat && !s.On && !s.Proposed && s.EndedWhy != "" && !s.Ended.IsZero() && now.Sub(s.Ended) > endedKeep && !s.Busy()
 	})
 	return gone > 0
@@ -578,6 +629,10 @@ func (a *App) runSchedule(st *store.Store, s schedule.Schedule, runID string) {
 			if stand, ok = r.back(h, session); !ok {
 				return
 			}
+		}
+		if stand.Stopped {
+			r.end(schedule.Stopped, "", "")
+			return
 		}
 		if !watch {
 			r.end(schedule.Done, "", "")
@@ -1144,8 +1199,11 @@ func (r *scheduleRun) change(change func(*schedule.Run)) {
 // paused.
 func (r *scheduleRun) end(outcome, why, problem string) {
 	now := time.Now()
-	_, _, _ = r.st.UpdateSchedule(r.s.ID, func(s *schedule.Schedule) bool {
-		if s.Rule.Kind == schedule.Watch {
+	saved, ok, err := r.st.UpdateSchedule(r.s.ID, func(s *schedule.Schedule) bool {
+		if run, active := s.ActiveRun(); !active || run.ID != r.id {
+			return false
+		}
+		if s.Rule.Kind == schedule.Watch && s.On && r.s.Rule.Kind == schedule.Watch {
 			s.On = false
 			switch {
 			case outcome == schedule.Done:
@@ -1158,6 +1216,13 @@ func (r *scheduleRun) end(outcome, why, problem string) {
 			run.Outcome, run.Why, run.Error, run.Ended, run.NextCheck = outcome, why, problem, now, time.Time{}
 		})
 	})
+	if err == nil && ok && outcome == schedule.Done && saved.Chat && saved.EndedWhy != "" {
+		// The conversation and the notification belong to the run and stay.
+		// Check again under the store lock in case it was restarted or edited.
+		_, _ = r.st.RemoveSchedules(func(s schedule.Schedule, main store.Agent) bool {
+			return s.ID == r.s.ID && completedFollowUp(s, main) && s.Runs[0].ID == r.id
+		})
+	}
 	r.a.emitSchedules()
 }
 

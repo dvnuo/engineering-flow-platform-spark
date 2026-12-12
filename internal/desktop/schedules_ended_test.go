@@ -2,11 +2,202 @@ package desktop
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
 	"engineering-flow-platform-spark/internal/schedule"
 )
+
+func TestMainFollowUpsLeaveTheReplyInTheConversation(t *testing.T) {
+	a, _, _ := mainApp(t)
+	if _, err := a.SetMainAssistant("lead", ""); err != nil {
+		t.Fatal(err)
+	}
+	main, err := a.mainConversation(connected(t, a, "lead"), "lead")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{schedule.Once, schedule.Watch, "retry"} {
+		now := time.Now()
+		s := schedule.Schedule{
+			ID: kind, Agent: "lead", Chat: true, Origin: main.ID, Session: main.ID,
+			Name: kind, Prompt: "Check it again now: is build 483 done? Reply [DONE] or [WAITING].",
+			Rule: schedule.Rule{Kind: kind}, On: true, Last: now.Add(-time.Minute), Notify: true,
+		}
+		if kind == "retry" {
+			due := now.Add(-time.Minute).Truncate(time.Minute)
+			s.Rule = schedule.Rule{Kind: schedule.Once, At: due.In(schedule.Zone).Format("2006-01-02T15:04")}
+			s.Last = due
+			s.End(schedule.EndedOnce, due)
+			s.Add(schedule.Run{ID: "failed", Due: due, Started: due, Ended: now, Outcome: schedule.Failed})
+		} else if kind == schedule.Once {
+			s.Rule.At = now.In(schedule.Zone).Format("2006-01-02T15:04")
+		}
+		s, err = schedule.Clean(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := a.data().PutSchedule(s); err != nil {
+			t.Fatal(err)
+		}
+		if kind == schedule.Once {
+			a.checkSchedules(now)
+		} else if err := a.RunScheduleNow(s.ID); err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.Now().Add(90 * time.Second)
+		for {
+			got, ok := a.data().Schedule(s.ID)
+			if !ok {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s stayed after its run: %+v", kind, got)
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	if got := replies(t, a, "lead", main.ID); strings.Count(got, "Build #483 passed") != 3 {
+		t.Fatalf("expected all three replies in the main conversation, got %q", got)
+	}
+}
+
+func TestOnlyCompletedMainFollowUpsGoAtTheNextSweep(t *testing.T) {
+	a, st := plainApp(t)
+	if ok, err := st.SetMain("demo", "main"); err != nil || !ok {
+		t.Fatalf("set main: %v, %v", ok, err)
+	}
+	now := time.Now()
+	due := now.Add(-time.Hour).Truncate(time.Minute)
+	cases := []struct {
+		name   string
+		gone   bool
+		change func(*schedule.Schedule)
+	}{
+		{"once", true, func(s *schedule.Schedule) {}},
+		{"legacy", true, func(s *schedule.Schedule) { s.Unend() }},
+		{"watch", true, func(s *schedule.Schedule) {
+			s.Rule = schedule.Rule{Kind: schedule.Watch}
+			s.EndedWhy, s.Runs[0].Checks, s.Runs[0].Due = schedule.EndedDone, 1, time.Time{}
+		}},
+		{"member", false, func(s *schedule.Schedule) { s.Chat = false }},
+		{"other", false, func(s *schedule.Schedule) { s.Agent = "other" }},
+		{"other conversation", false, func(s *schedule.Schedule) { s.Origin = "other" }},
+		{"app", false, func(s *schedule.Schedule) { s.App = "app" }},
+		{"daily", false, func(s *schedule.Schedule) { s.Rule.Kind = schedule.Daily }},
+		{"on", false, func(s *schedule.Schedule) { s.On = true }},
+		{"pending", false, func(s *schedule.Schedule) { s.Proposed = true }},
+		{"manual", false, func(s *schedule.Schedule) { s.Runs[0].Due = time.Time{} }},
+		{"tried early", false, func(s *schedule.Schedule) {
+			s.Last = due.Add(-time.Hour)
+			s.Runs[0].Started = due.Add(-time.Minute)
+			s.Runs[0].Due = time.Time{}
+		}},
+		{"rescheduled", false, func(s *schedule.Schedule) {
+			s.Rule.At = now.Add(time.Hour).In(schedule.Zone).Format("2006-01-02T15:04")
+		}},
+		{"running", false, func(s *schedule.Schedule) { s.Runs[0].Outcome = schedule.Running }},
+		{"waiting", false, func(s *schedule.Schedule) { s.Runs[0].Outcome = schedule.Waiting }},
+		{"failed", false, func(s *schedule.Schedule) { s.Runs[0].Outcome = schedule.Failed }},
+		{"skipped", false, func(s *schedule.Schedule) { s.Runs[0].Outcome = schedule.Skipped }},
+		{"missed", false, func(s *schedule.Schedule) { s.Runs[0].Outcome = schedule.Missed }},
+		{"stopped", false, func(s *schedule.Schedule) { s.Runs[0].Outcome = schedule.Stopped }},
+		{"expired", false, func(s *schedule.Schedule) {
+			s.Rule = schedule.Rule{Kind: schedule.Watch}
+			s.EndedWhy, s.Runs[0].Outcome = schedule.EndedLimit, schedule.Stopped
+		}},
+	}
+	for _, test := range cases {
+		s := schedule.Schedule{
+			ID: test.name, Agent: "demo", Chat: true, Origin: "main", Last: due,
+			Rule:  schedule.Rule{Kind: schedule.Once, At: due.In(schedule.Zone).Format("2006-01-02T15:04")},
+			Ended: due, EndedWhy: schedule.EndedOnce,
+			Runs: []schedule.Run{{ID: "run", Session: "main", Due: due, Started: due, Ended: now, Outcome: schedule.Done}},
+		}
+		test.change(&s)
+		if err := st.PutSchedule(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.sweepEnded(now)
+	for _, test := range cases {
+		if _, ok := st.Schedule(test.name); ok == test.gone {
+			t.Errorf("%s: present=%v, want %v", test.name, ok, !test.gone)
+		}
+	}
+}
+
+func TestMainFollowUpEditedWhileWorkingSurvivesCompletion(t *testing.T) {
+	a, st := plainApp(t)
+	if ok, err := st.SetMain("demo", "main"); err != nil || !ok {
+		t.Fatalf("set main: %v, %v", ok, err)
+	}
+	due := time.Now().Add(-time.Minute).Truncate(time.Minute)
+	s := schedule.Schedule{
+		ID: "once", Agent: "demo", Chat: true, Origin: "main", Prompt: "check",
+		Rule: schedule.Rule{Kind: schedule.Once, At: due.In(schedule.Zone).Format("2006-01-02T15:04")},
+		Last: due, Ended: due, EndedWhy: schedule.EndedOnce,
+		Runs: []schedule.Run{{ID: "run", Due: due, Started: due, Session: "main", Outcome: schedule.Running}},
+	}
+	if err := st.PutSchedule(s); err != nil {
+		t.Fatal(err)
+	}
+	a.markLive("run")
+	defer a.unmarkLive("run")
+	r := &scheduleRun{a: a, st: st, s: s, id: "run"}
+	s.Prompt = "keep this edit"
+	if _, err := a.SaveSchedule(s); err != nil {
+		t.Fatal(err)
+	}
+	r.end(schedule.Done, "", "")
+	a.sweepEnded(time.Now())
+	got, ok := st.Schedule(s.ID)
+	if !ok || got.Prompt != s.Prompt || got.Runs[0].Outcome != schedule.Done {
+		t.Fatalf("edited while working: %+v", got)
+	}
+	got.Rule = schedule.Rule{Kind: schedule.Daily, At: "10:00"}
+	saved, err := a.SaveSchedule(got)
+	if err != nil || saved.EndedWhy != "" || !saved.Ended.IsZero() {
+		t.Fatalf("changed to daily: %+v, %v", saved, err)
+	}
+}
+
+func TestBusyScheduleCannotBecomeAnEnabledWatch(t *testing.T) {
+	a, st := plainApp(t)
+	s := schedule.Schedule{
+		ID: "daily", Agent: "demo", Prompt: "check", On: true,
+		Rule: schedule.Rule{Kind: schedule.Daily, At: "10:00"},
+		Runs: []schedule.Run{{ID: "run", Started: time.Now(), Outcome: schedule.Running}},
+	}
+	if err := st.PutSchedule(s); err != nil {
+		t.Fatal(err)
+	}
+	a.markLive("run")
+	defer a.unmarkLive("run")
+	watch := s
+	watch.Rule = schedule.Rule{Kind: schedule.Watch, Every: 10, For: 12}
+	if _, err := a.SaveSchedule(watch); err == nil || err.Error() != "its run before is still going" {
+		t.Fatalf("changing a running schedule to an enabled watch: %v", err)
+	}
+	if got, ok := st.Schedule(s.ID); !ok || !got.On || got.Rule.Kind != schedule.Daily || !got.Busy() {
+		t.Fatalf("original schedule changed: %+v", got)
+	}
+	// Saving the new rule paused is safe. Enabling it still needs to wait.
+	watch.On = false
+	if _, err := a.SaveSchedule(watch); err != nil {
+		t.Fatal(err)
+	}
+	watch.On = true
+	if _, err := a.SaveSchedule(watch); err == nil {
+		t.Fatal("enabled a watch while the previous daily run was busy")
+	}
+	r := &scheduleRun{a: a, st: st, s: s, id: "run"}
+	r.end(schedule.Done, "", "")
+	if got, ok := st.Schedule(s.ID); !ok || got.On || got.Rule.Kind != schedule.Watch || got.EndedWhy != "" || got.Busy() {
+		t.Fatalf("daily run finished against the new rule: %+v", got)
+	}
+}
 
 func TestSchedulesSayWhyTheyEnded(t *testing.T) {
 	a, st := plainApp(t)

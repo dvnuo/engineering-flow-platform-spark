@@ -11,7 +11,7 @@
 import type {
   AppCard, PresenceView, ScheduleApp, ScheduleInput, ScheduleList, ScheduleRule, ScheduleRun, ScheduledAppView, ScheduleView, WakeView,
 } from '../api';
-import { activeRun } from '../scheduleNotes';
+import { activeRun, watchStartBlocked } from '../scheduleNotes';
 import { emit, id, query, sleep } from './core';
 
 /** What a run needs of the rest of the stand-in. */
@@ -420,6 +420,7 @@ export function demoSchedules(host: ScheduleHost) {
           delete s.endedWhy;
         }
         if (moved && s.on && s.rule.kind !== 'watch' && !nextOf(s.rule, Date.now())) throw 'that time has passed';
+        if (s.rule.kind === 'watch' && s.on && watchStartBlocked(old)) throw 'its run before is still going';
         startWatch = s.rule.kind === 'watch' && s.on && !activeRun(old);
         schedules = schedules.map((x) => (x.id === s.id ? s : x)).filter((x) => !(old.proposed && x.id === old.replaces));
       }

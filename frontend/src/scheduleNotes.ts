@@ -1,50 +1,40 @@
-// What a conversation shows of schedules. A proposal waits on its card, and
-// a schedule that is on or paused keeps a line at the conversation's end.
-// One that ended (internal/schedule: Ended) has nothing more to offer there:
-// it is a quiet row among the messages, at the time it ended. The message a
-// scheduled run sends is an event row, not the member's words, and a watch's
-// checks that found it still waiting fold into one row.
+// Proposals wait on their cards. Active schedules and runs needing attention
+// share one line. A run's message and reply outlive the schedule itself.
 
 import type { Message, ScheduleView } from './api';
 
-export type ScheduleShown = 'proposed' | 'on' | 'paused' | 'ended';
+/** A later skipped time can appear ahead of the run still in progress. */
+export const activeRun = (s: ScheduleView) => s.runs.find((r) => r.outcome === 'running' || r.outcome === 'waiting');
+
+/** An existing watch can keep running. A new watch needs its own run. */
+export const watchStartBlocked = (s: ScheduleView) => (!s.on || s.rule.kind !== 'watch') && !!activeRun(s);
+
+export type ScheduleShown = 'proposed' | 'active' | 'attention' | 'paused' | 'completed';
 
 export function shownAs(s: ScheduleView): ScheduleShown {
   if (s.proposed) return 'proposed';
-  if (s.on) return 'on';
-  return s.ended && s.endedWhy ? 'ended' : 'paused';
+  // A once schedule switches off as soon as it comes due, before its reply.
+  if (activeRun(s)) return 'active';
+  const last = s.runs[0];
+  // Editing or re-enabling a schedule keeps its history. Never offer to
+  // retry an old failure using the member's new prompt or new due time.
+  if (last && Date.parse(s.last) > Date.parse(last.started)) return s.on ? 'active' : 'paused';
+  if (s.endedWhy === 'limit' || last?.outcome === 'failed' || last?.outcome === 'missed' ||
+      last?.outcome === 'skipped' || (last?.outcome === 'stopped' && last.why !== 'off')) return 'attention';
+  if (s.on) return 'active';
+  return s.endedWhy === 'done' || (s.endedWhy === 'once' && last?.outcome === 'done') ? 'completed' : 'paused';
 }
 
-/** What stays at the conversation's end: proposals, and the schedules on or paused, in their order. */
-export function endNotes(list: ScheduleView[]): ScheduleView[] {
-  return list.filter((s) => shownAs(s) !== 'ended');
-}
-
-/**
- * The ended ones, placed among the turns by when they ended. starts are when
- * the turns began, in order, in milliseconds; slot i holds the rows that go
- * before turn i, the first that began after, and the last slot those after
- * every turn. A time that does not read goes last.
- */
-export function placeEnded(list: ScheduleView[], starts: number[]): ScheduleView[][] {
-  const slots = Array.from({ length: starts.length + 1 }, (): ScheduleView[] => []);
-  const ended = list
-    .filter((s) => shownAs(s) === 'ended')
-    .map((s) => ({ s, at: Date.parse(s.ended ?? '') || Infinity }))
-    .sort((a, b) => (a.at === b.at ? 0 : a.at < b.at ? -1 : 1));
-  for (const { s, at } of ended) {
-    const i = starts.findIndex((start) => start > at);
-    slots[i < 0 ? starts.length : i].push(s);
+/** Dismissing a run leaves the schedule alone and never hides a later failure. */
+export function followUps(list: ScheduleView[], dismissed: ReadonlySet<string>) {
+  const active: ScheduleView[] = [], attention: ScheduleView[] = [];
+  for (const s of list) {
+    const status = shownAs(s);
+    if (status === 'attention' && !dismissed.has(s.runs[0]?.id)) attention.push(s);
+    else if (status === 'active' || (status === 'attention' && s.on)) active.push(s);
   }
-  return slots;
+  return { active, attention };
 }
-
-/** The words of an ended row, by why it ended. */
-export const endedKey = {
-  done: 'scheduleEndedDone',
-  once: 'scheduleEndedOnce',
-  limit: 'scheduleEndedLimit',
-} as const;
 
 // --- the messages of scheduled runs ---
 
@@ -127,32 +117,22 @@ export interface TurnLike {
   replies: Message[];
 }
 
-/** What the conversation draws, in order: a turn, a row of a schedule that ended, or checks folded into one row. */
 export type Item =
   | { kind: 'turn'; index: number }
-  | { kind: 'ended'; schedule: ScheduleView }
   | { kind: 'fold'; indexes: number[]; latest: number };
 
-/** A later skipped time can appear ahead of the run still in progress. */
-export const activeRun = (s: ScheduleView) => s.runs.find((r) => r.outcome === 'running' || r.outcome === 'waiting');
-
-const going = (s: ScheduleView) => !s.endedWhy && (s.on || !!activeRun(s));
+const going = (s: ScheduleView) => s.on || !!activeRun(s);
 
 /**
- * Lays the turns out with the rows of ended schedules (proposals: those
- * proposed here) and the runs of a schedule that found it still waiting,
- * folded when two or more come one after another. A run that said it is
- * over, one with news, the member's message, another schedule's run or an
- * ended row breaks a fold, and the latest run of a schedule still going
- * (schedules: the assistant's) stays shown. With the schedules not known
- * (undefined: a conversation in its own window, which does not load them),
- * the latest run of every schedule stays shown.
+ * Fold consecutive checks still waiting. A reply with news, a final result,
+ * the member's message or another schedule's run breaks a fold. The latest
+ * check stays visible while its schedule is going, or in a separate window
+ * where the list of schedules is unknown.
  */
 export function planTurns(
-  turns: TurnLike[], proposals: ScheduleView[], schedules: ScheduleView[] | undefined,
+  turns: TurnLike[], schedules: ScheduleView[] | undefined,
 ): { items: Item[]; events: (RunEvent | undefined)[] } {
   const events = runEvents(turns.map((t) => t.user));
-  const slots = placeEnded(proposals, turns.map((t) => (t.user ?? t.replies[0])?.created ?? 0));
   const lastOf = new Map<string, number>();
   events.forEach((e, i) => e && lastOf.set(e.key, i));
   const goes = (key: string) => !schedules || schedules.some((s) => (s.id === key || `name:${s.name}` === key) && going(s));
@@ -163,9 +143,8 @@ export function planTurns(
   });
   const items: Item[] = [];
   for (let i = 0; i < turns.length; ) {
-    for (const s of slots[i]) items.push({ kind: 'ended', schedule: s });
     let j = i + 1;
-    if (foldable[i]) while (j < turns.length && foldable[j] && events[j]?.key === events[i]?.key && slots[j].length === 0) j++;
+    if (foldable[i]) while (j < turns.length && foldable[j] && events[j]?.key === events[i]?.key) j++;
     if (j - i >= 2) {
       const indexes = Array.from({ length: j - i }, (_, k) => i + k);
       items.push({ kind: 'fold', indexes, latest: turns[j - 1].user?.created ?? 0 });
@@ -175,7 +154,6 @@ export function planTurns(
     }
     i = j;
   }
-  for (const s of slots[turns.length]) items.push({ kind: 'ended', schedule: s });
   return { items, events };
 }
 

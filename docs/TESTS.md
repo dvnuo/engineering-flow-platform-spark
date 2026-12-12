@@ -107,10 +107,11 @@ its check says it is over or its hours run out, and is paused when it fails,
 a turn runs past its limit, the member switches it off or Spark left its run;
 a schedule for once ends with its one time; switching one on, from the form
 or by starting a watch by hand, and `efp schedule resume` clear it, and saving
-it off keeps it; one saved before 0.63.0 loads as not ended. Ended schedules
-the assistant set up from the chat are removed a week after they ended, at a
-set time, and no more than once an hour, while what the member made, what is
-paused and what is proposed stay. The `opencode` test
+it off keeps it; one saved before 0.63.0 loads as not ended. Tests cover
+successful one-time runs and watches in the main conversation, the reply
+that remains after removal, and cleanup of older successes. Other ended
+chat schedules retain the week-long cleanup period. Member-created
+schedules, paused schedules and pending proposals stay. The `opencode` test
 `TestAScheduledRunsMessageIsMarkedAndSendsTheSameText` checks that a run's
 message, plain or calling a skill, is marked on the text it shows and reads
 back so, while what the model reads (the parts without their metadata) is
@@ -1130,14 +1131,13 @@ tools/smoke/proposals.test.mjs` checks how long a saved change to a
 connector stays a line, in a conversation the page had loaded and in one it
 had not, and that Go's two refusals of a save or a decline are said in each
 language by their codes. `node --test tools/smoke/schedule-notes.test.mjs`
-checks what a conversation shows of the schedules proposed from it: a
-proposal, one on and one paused at its end, in their order; one that ended
-as a row among the turns, before the first turn that began after it ended,
-or after them all, several in one place by time; one saved before 0.63.0 as
-paused; and the words of each in each language. It also checks the
-messages of scheduled runs: a mixed run of a watch's checks (waiting ones
-folded, a done one, news, the member's message and an ended row breaking
-the folds, each run numbered), the latest check of a watch still going kept
+checks how a conversation groups active schedules and failures, hides
+completed and paused ones, keeps pending proposals separate, and dismisses
+only the selected run's alert. A one-time run may still be active after
+its due time. The tests check that the final reply survives removal and
+that each language has the summary labels. They also cover a watch's
+checks (waiting ones folded, a done one, news and the member's message
+breaking the folds, each run numbered), the latest check of a watch still going kept
 shown, runs sent before the mark told by their text in each language with
 the files after them, a member's words that only look like a run (a check's
 words with no run before, the line alone, quoted, with words after, another
