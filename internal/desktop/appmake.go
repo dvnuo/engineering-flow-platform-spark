@@ -34,9 +34,14 @@ const evPublish = "apps:publish"
 // releasePoll is how often a deployment under way is looked at.
 var releasePoll = 1500 * time.Millisecond
 
-// drafts are the apps being made with this toolbox's data: the demo keeps its own.
+// drafts are kept next to the conversations, including in the demo. Deleting
+// a conversation shouldn't have to start the connector toolbox.
 func (a *App) drafts() *apppublish.Drafts {
-	path := filepath.Join(a.toolbox().DataDir, "apps", "drafts.json")
+	dir := a.main.Dir()
+	if a.main.Settings().Demo {
+		dir = a.demoDir()
+	}
+	path := filepath.Join(dir, "apps", "drafts.json")
 	list, _ := a.draftsByPath.LoadOrStore(path, apppublish.OpenDrafts(path))
 	return list.(*apppublish.Drafts)
 }
