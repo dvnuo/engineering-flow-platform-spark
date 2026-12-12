@@ -18,7 +18,7 @@ import type { Key, Lang } from '../../i18n';
 import { IconChevron, IconClock, IconPlus } from '../../icons';
 import { Problem, Spinner } from '../Common';
 import { nameAmong } from '../../names';
-import { activeRun, shownAs } from '../../scheduleNotes';
+import { activeRun, shownAs, watchStartBlocked } from '../../scheduleNotes';
 import { Header } from '../chat/Chat';
 import { ComposerFile } from '../chat/Images';
 import { confirmSchedule } from '../../store/schedules';
@@ -224,7 +224,8 @@ function ScheduleHead({ schedule: s }: { schedule: ScheduleView }) {
             </button>
             <button
               type="button" role="switch" aria-checked={s.on} aria-label={t('enabled')} className="toggle" data-action="schedule-switch"
-              disabled={switching} onClick={() => void flip()}
+              disabled={switching || (watch && watchStartBlocked(s))}
+              title={watch && watchStartBlocked(s) ? t('scheduleRunGoing') : undefined} onClick={() => void flip()}
             />
           </>
         )}
@@ -428,7 +429,9 @@ function ScheduleForm({ schedule }: { schedule?: ScheduleView }) {
   const edited = !!schedule && same(draft) !== same(inputOf(schedule));
   // A proposal saved from the form is confirmed as it reads there.
   const changed = !schedule || schedule.proposed || edited;
-  const problem = problemOf(schedule ? { ...draft, on: schedule.on } : draft, managed, forApp);
+  const problem = watch && schedule && (schedule.on || schedule.proposed) && watchStartBlocked(schedule)
+    ? 'scheduleRunGoing'
+    : problemOf(schedule ? { ...draft, on: schedule.on } : draft, managed, forApp);
   const agentList = schedule && schedule.agent && !managed.includes(schedule.agent) ? [...managed, schedule.agent] : managed;
   const app = apps.data?.find((a) => a.id === draft.app);
   const task = app?.tasks.find((x) => x.id === draft.task);

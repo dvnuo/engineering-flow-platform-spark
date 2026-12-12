@@ -6,6 +6,9 @@ import type { Message, ScheduleView } from './api';
 /** A later skipped time can appear ahead of the run still in progress. */
 export const activeRun = (s: ScheduleView) => s.runs.find((r) => r.outcome === 'running' || r.outcome === 'waiting');
 
+/** An existing watch can keep running. A new watch needs its own run. */
+export const watchStartBlocked = (s: ScheduleView) => (!s.on || s.rule.kind !== 'watch') && !!activeRun(s);
+
 export type ScheduleShown = 'proposed' | 'active' | 'attention' | 'paused' | 'completed';
 
 export function shownAs(s: ScheduleView): ScheduleShown {

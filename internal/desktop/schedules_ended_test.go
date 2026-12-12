@@ -163,6 +163,42 @@ func TestMainFollowUpEditedWhileWorkingSurvivesCompletion(t *testing.T) {
 	}
 }
 
+func TestBusyScheduleCannotBecomeAnEnabledWatch(t *testing.T) {
+	a, st := plainApp(t)
+	s := schedule.Schedule{
+		ID: "daily", Agent: "demo", Prompt: "check", On: true,
+		Rule: schedule.Rule{Kind: schedule.Daily, At: "10:00"},
+		Runs: []schedule.Run{{ID: "run", Started: time.Now(), Outcome: schedule.Running}},
+	}
+	if err := st.PutSchedule(s); err != nil {
+		t.Fatal(err)
+	}
+	a.markLive("run")
+	defer a.unmarkLive("run")
+	watch := s
+	watch.Rule = schedule.Rule{Kind: schedule.Watch, Every: 10, For: 12}
+	if _, err := a.SaveSchedule(watch); err == nil || err.Error() != "its run before is still going" {
+		t.Fatalf("changing a running schedule to an enabled watch: %v", err)
+	}
+	if got, ok := st.Schedule(s.ID); !ok || !got.On || got.Rule.Kind != schedule.Daily || !got.Busy() {
+		t.Fatalf("original schedule changed: %+v", got)
+	}
+	// Saving the new rule paused is safe. Enabling it still needs to wait.
+	watch.On = false
+	if _, err := a.SaveSchedule(watch); err != nil {
+		t.Fatal(err)
+	}
+	watch.On = true
+	if _, err := a.SaveSchedule(watch); err == nil {
+		t.Fatal("enabled a watch while the previous daily run was busy")
+	}
+	r := &scheduleRun{a: a, st: st, s: s, id: "run"}
+	r.end(schedule.Done, "", "")
+	if got, ok := st.Schedule(s.ID); !ok || got.On || got.Rule.Kind != schedule.Watch || got.EndedWhy != "" || got.Busy() {
+		t.Fatalf("daily run finished against the new rule: %+v", got)
+	}
+}
+
 func TestSchedulesSayWhyTheyEnded(t *testing.T) {
 	a, st := plainApp(t)
 	at, _ := time.ParseInLocation("2006-01-02 15:04", "2026-12-07 09:30", schedule.Zone)

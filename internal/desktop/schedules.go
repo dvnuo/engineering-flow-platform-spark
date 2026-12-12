@@ -174,6 +174,12 @@ func (a *App) SaveSchedule(s schedule.Schedule) (ScheduleView, error) {
 	} else {
 		var refused error
 		saved, ok, err := st.UpdateSchedule(s.ID, func(old *schedule.Schedule) bool {
+			// A watch needs its own run from the moment it is switched on.
+			// A run of the previous rule cannot start checking for it.
+			if watch && s.On && (!old.On || old.Rule.Kind != schedule.Watch) && old.Busy() {
+				refused = errors.New("its run before is still going")
+				return false
+			}
 			s.Created, s.Runs, s.Last, s.Origin, s.Chat = old.Created, old.Runs, old.Last, old.Origin, old.Chat
 			sameRule := reflect.DeepEqual(old.Rule, s.Rule)
 			if !s.On && sameRule {

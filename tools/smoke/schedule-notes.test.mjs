@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { en } from '../../frontend/src/i18n/en.ts';
 import { hans } from '../../frontend/src/i18n/zh-Hans.ts';
 import { hant } from '../../frontend/src/i18n/zh-Hant-HK.ts';
-import { followUps, planTurns, runEvents, shownAs, verdict, withoutMarker } from '../../frontend/src/scheduleNotes.ts';
+import { followUps, planTurns, runEvents, shownAs, verdict, watchStartBlocked, withoutMarker } from '../../frontend/src/scheduleNotes.ts';
 
 const at = (hhmm) => Date.parse(`2026-12-10T${hhmm}:00+08:00`);
 const sch = (id, more) => ({ id, name: id, on: false, proposed: false, runs: [], ...more });
@@ -38,6 +38,15 @@ test('a once schedule is off when due but its run may still be working or waitin
   assert.equal(shownAs(once('stopped', 'off')), 'paused');
   assert.equal(shownAs(sch('watch', { endedWhy: 'limit' })), 'attention');
   assert.equal(shownAs(sch('watch', { runs: [{ outcome: 'failed' }] })), 'attention');
+});
+
+test('a watch starts only when the previous rule has finished', () => {
+  const daily = sch('daily', { on: true, rule: { kind: 'daily' }, runs: [{ outcome: 'running' }] });
+  assert.equal(watchStartBlocked(daily), true);
+  const watch = { ...daily, rule: { kind: 'watch' } };
+  assert.equal(watchStartBlocked(watch), false, 'an existing watch can be paused or edited');
+  assert.equal(watchStartBlocked({ ...watch, on: false }), true, 'wait for the old run to stop before restarting');
+  assert.equal(watchStartBlocked({ ...daily, runs: [{ outcome: 'done' }] }), false);
 });
 
 test('rescheduling a failed run does not offer to run the new schedule immediately', () => {
