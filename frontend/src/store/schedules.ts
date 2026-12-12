@@ -56,15 +56,18 @@ export function openSchedule(id: string) {
 
 /** Saves the form; says what was saved, or null when it was refused (the member was told why). */
 export async function saveSchedule(input: ScheduleInput): Promise<ScheduleView | null> {
+  const before = state.schedules.data;
   try {
     const saved = await api.SaveSchedule(input);
     const list = state.schedules.data;
-    if (list) {
+    // A fast watch may have finished and disappeared before SaveSchedule
+    // returns. Keep the newer list delivered by schedules:changed.
+    if (list && list === before) {
       const known = list.schedules.some((s) => s.id === saved.id);
       const schedules = known ? list.schedules.map((s) => (s.id === saved.id ? saved : s)) : [...list.schedules, saved];
       putSchedules({ ...list, schedules });
     }
-    set({ schedule: saved.id });
+    if (state.schedules.data?.schedules.some((s) => s.id === saved.id)) set({ schedule: saved.id });
     toast(t(saved.rule.kind === 'watch' && saved.on && !input.id ? 'scheduleWatchStarted' : 'scheduleSaved'));
     return saved;
   } catch (e) {
@@ -76,11 +79,12 @@ export async function saveSchedule(input: ScheduleInput): Promise<ScheduleView |
 /** Switches on a schedule the assistant proposed; says whether it is. */
 export async function confirmSchedule(id: string): Promise<boolean> {
   // The one it replaces goes with the confirm (schedules:changed says so too).
-  const replaced = state.schedules.data?.schedules.find((s) => s.id === id)?.replaces ?? '';
+  const before = state.schedules.data;
+  const replaced = before?.schedules.find((s) => s.id === id)?.replaces ?? '';
   try {
     const saved = await api.ConfirmSchedule(id);
     const list = state.schedules.data;
-    if (list) {
+    if (list && list === before) {
       const schedules = list.schedules.filter((s) => !replaced || s.id !== replaced).map((s) => (s.id === saved.id ? saved : s));
       putSchedules({ ...list, schedules });
     }

@@ -4,11 +4,10 @@
 
 import { useState } from 'react';
 import type { ScheduleView } from '../../api';
-import { confirmSchedule, openSchedule, removeSchedule, saveSchedule, saveSettings, useStore, useT } from '../../store';
-import { IconClock } from '../../icons';
+import { confirmSchedule, openSchedule, removeSchedule, runScheduleNow, saveSettings, useStore, useT } from '../../store';
+import { IconAlert, IconChevron, IconClock } from '../../icons';
 import { Spinner } from '../Common';
-import { endedKey } from '../../scheduleNotes';
-import { inputOf } from './Schedules';
+import { activeRun, followUps } from '../../scheduleNotes';
 import { ruleText, shown } from './when';
 
 /** The schedules the assistant proposed in this conversation, confirmed or not, oldest first. */
@@ -17,42 +16,66 @@ export function useProposals(agent: string, session: string): ScheduleView[] {
   return (list ?? []).filter((s) => s.agent === agent && !!session && s.origin === session);
 }
 
-/** A confirmed one, on or paused: a line that says when it runs, and opens it; a paused one can be resumed here. */
-export function ScheduleNote({ schedule: s }: { schedule: ScheduleView }) {
+/** Only unresolved follow-ups take space below the replies. */
+export function FollowUps({ schedules, busy }: { schedules: ScheduleView[]; busy: boolean }) {
   const t = useT();
-  const lang = useStore((x) => x.lang);
-  const [busy, setBusy] = useState(false);
-  const resume = async () => {
-    setBusy(true);
-    await saveSchedule({ ...inputOf(s), on: true });
-    setBusy(false);
-  };
+  const [open, setOpen] = useState(false);
+  const [dismissed, setDismissed] = useState<Set<string>>(() => new Set());
+  if (busy) return null;
+  const { active, attention } = followUps(schedules, dismissed);
+  if (!active.length && !attention.length) return null;
+  const dismiss = (id: string) => setDismissed((old) => new Set(old).add(id));
   return (
-    <div className="notice schedule-note" data-schedule-note={s.id}>
-      <IconClock size={14} />
-      <span>{t(s.on ? 'proposalOn' : 'schedulePaused', { name: s.name, when: ruleText(t, lang, s.rule) })}</span>
-      {!s.on && (
-        <button type="button" className="link-btn" data-action="schedule-resume" disabled={busy} onClick={() => void resume()}>
-          {t('scheduleResume')}
-        </button>
+    <section className="follow-ups" data-follow-ups="">
+      <button type="button" className="notice follow-ups-head" aria-expanded={open} data-action="toggle-follow-ups" onClick={() => setOpen(!open)}>
+        {active.length > 0 && <span><IconClock size={14} />{t('followUpsActive', { count: String(active.length) })}</span>}
+        {attention.length > 0 && <span className="follow-ups-alert"><IconAlert size={14} />{t('followUpsAttention', { count: String(attention.length) })}</span>}
+        <IconChevron size={14} />
+      </button>
+      {open && (
+        <div className="follow-ups-list">
+          {attention.map((s) => <FollowUp key={s.id} schedule={s} dismiss={dismiss} />)}
+          {active.map((s) => <FollowUp key={s.id} schedule={s} />)}
+        </div>
       )}
-      <button type="button" className="link-btn" onClick={() => openSchedule(s.id)}>{t('proposalOpen')}</button>
-      {busy && <Spinner />}
-    </div>
+    </section>
   );
 }
 
-/** An ended one: a quiet row in the conversation, at the time it ended, drawn as an errand's event is. */
-export function ScheduleEndedRow({ schedule: s }: { schedule: ScheduleView }) {
+function FollowUp({ schedule: s, dismiss }: { schedule: ScheduleView; dismiss?: (id: string) => void }) {
   const t = useT();
   const lang = useStore((x) => x.lang);
-  const line = t(endedKey[s.endedWhy ?? 'done'], { name: s.name, at: shown(lang, s.ended) });
+  const [starting, setStarting] = useState(false);
+  const current = activeRun(s);
+  const last = s.runs[0];
+  const status = () => {
+    if (dismiss) {
+      if (s.endedWhy === 'limit' || last?.why === 'gaveup') return t('whyGaveUp');
+      if (last?.why === 'limit') return t('whyLimit');
+      if (last?.outcome === 'skipped') return t('runSkipped');
+      if (last?.outcome === 'missed') return t('runMissed');
+      return t(last?.outcome === 'stopped' ? 'runStopped' : 'runFailed');
+    }
+    if (current?.outcome === 'waiting') return t('scheduleWaiting');
+    if (current?.nextCheck) return t('scheduleWatchNext', { at: shown(lang, current.nextCheck, false) });
+    return current ? t('scheduleRunning') : ruleText(t, lang, s.rule);
+  };
+  const retry = async () => {
+    setStarting(true);
+    await runScheduleNow(s.id);
+    setStarting(false);
+  };
   return (
-    <div className="msg event event-done schedule-ended" data-schedule-ended={s.id}>
-      <div className="event-head" aria-disabled="true">
-        <span className="event-chevron" />
-        <span className="event-icon"><IconClock size={14} /></span>
-        <span className="event-text" title={line}>{line}</span>
+    <div className="follow-up" data-schedule-note={s.id}>
+      <span className="follow-up-name" title={s.name}>{s.name}</span>
+      <span className={dismiss ? 'follow-ups-alert' : undefined}>{status()}</span>
+      <div className="follow-up-actions">
+        {dismiss && (
+          <>
+            <button type="button" className="link-btn" disabled={starting} onClick={() => void retry()}>{t('retry')}</button>
+            {last && <button type="button" className="link-btn" disabled={starting} onClick={() => dismiss(last.id)}>{t('followUpsDismiss')}</button>}
+          </>
+        )}
         <button type="button" className="link-btn" onClick={() => openSchedule(s.id)}>{t('proposalOpen')}</button>
       </div>
     </div>

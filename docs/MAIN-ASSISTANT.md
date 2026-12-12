@@ -678,6 +678,12 @@ as in any errand. When the schedule refuses each request, Spark refuses it,
 but only while the main assistant alone has spoken in that errand's turn.
 The member is not told of a refused request, and the run goes on.
 
+When a one-time schedule proposed in the main conversation runs successfully,
+or a watch there reports `[DONE]`, Spark removes the schedule. Its messages,
+the final answer and any notification remain available. A manual test before
+the due time leaves the schedule in place. Recurring schedules and schedules
+created in **Scheduled** keep their usual behavior.
+
 ## Connectors
 
 **The member's connectors.** A member who has signed in to the EFP Portal

@@ -53,9 +53,15 @@ and `resume` makes one a proposal again, which the member confirms on its
 card: the assistant never switches a schedule on. Spark finds the
 conversation the command came from as the one whose running shell command is
 `efp schedule` (`chat.Hub.Running`); the command does not wait for the member,
-so the shell's own time limit never cuts it off. Once confirmed, the card
-becomes a line at the end of the conversation that says when it runs and
-opens it.
+so the shell's own time limit never cuts it off.
+
+**In the conversation.** Each proposal keeps its confirmation card. Once
+confirmed, active schedules share one expandable line below the replies.
+Expand it to see what is running, open a schedule or retry a failed run.
+**Dismiss** hides that run's alert in the open conversation. The next
+failure appears again. Paused schedules live in **Scheduled**, where they
+can be resumed. When nothing needs attention and no schedule is active,
+the line disappears. The assistant's replies remain in the conversation.
 
 **When a schedule is over.** Spark switches a schedule off by itself when
 nothing is to come, and records when and why (`ended`, `endedWhy`): `done`
@@ -67,16 +73,21 @@ a watch whose run Spark left when it ended, which the member starts again by
 hand. Switching a schedule on, in the form, by starting a watch by hand or by
 confirming it after `efp schedule resume`, clears both; a schedule saved
 before 0.63.0 loads as not ended, except a schedule for once that is off,
-ran and whose time has passed, which is marked `once` as the list is read. In the conversation a schedule that is on
-keeps its line, a paused one reads *Paused* with **Resume**, which switches
-it on as the toggle in Scheduled does, and one that ended leaves the end of
-the conversation: it is a quiet row among the messages at the time it ended
-(*Follow-up ended: ..., done 12/9, 13:59*), with **Open** for it in
-Scheduled. The rows are the page's own (`frontend/src/scheduleNotes.ts`);
-nothing is added to the conversation the model sees. A schedule the assistant
-set up from the chat is removed a week after it ended (`endedKeep`), when
-Spark starts and then at most once an hour; what the member made in
-Scheduled, and what is paused or proposed, is never removed.
+ran and whose time has passed, which is marked `once` as the list is read.
+
+**Successful follow-ups.** A one-time schedule can switch off while the
+run still waits for an answer. Spark checks the run's result before removing
+anything. In the current main conversation, a one-time schedule proposed
+there is removed after a successful run at its due time. A watch proposed
+there is removed when its check reports completion. Spark also checks for
+these successes at startup and during hourly cleanup. The final reply
+stays in the conversation without an extra completion notice.
+
+Other completed schedules can be found in the **Completed** group in
+**Scheduled**. The existing week-long retention period (`endedKeep`) still
+applies to other ended schedules created from chat, including unsuccessful
+one-time runs. Spark keeps schedules created in **Scheduled**, proposals
+and paused schedules until the member acts on them.
 
 **A run's message in the conversation.** The message Spark sends for a run,
 its prompt or a watch's next check, carries a mark in its text part's
@@ -94,16 +105,16 @@ looks like one (the line alone, quoted, with words after it, with another
 time) stays theirs. For undo, recall and share the row is the member's
 message, as an errand's outcome is, and it has no Regenerate. A watch's
 checks that found it still waiting (`[WAITING]`) fold into one row when two
-or more come one after another: *Checked 5 times, latest 12/9, 14:49, still
-waiting*, which opens to each run and its reply. A check that said it is
-over, one with no mark (news), the member's message, another schedule's run
-and the row of a schedule that ended break a fold, and the latest check of
+or more come one after another. Expand *5 earlier checks · Last checked at
+12/9, 14:49* to see each run and its reply. A check that said it is
+over, one with no mark (news), the member's message or another schedule's
+run breaks a fold, and the latest check of
 a watch still going stays shown. The reply to a run is drawn without the
 `[DONE]` or `[WAITING]` mark at the start or end of its first and last
 lines; what is stored and what the model reads keep it. A conversation in
 its own window does not load the schedules (that process does not run them):
-it shows no notes, and never folds a watch's latest check. The *Follow-up
-ended* row comes after the last run. All of this is the page's (`frontend/src/scheduleNotes.ts`).
+it shows no notes, and never folds a watch's latest check. The page handles
+this in `frontend/src/scheduleNotes.ts`.
 
 ## A schedule's settings
 

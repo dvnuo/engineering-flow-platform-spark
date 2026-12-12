@@ -18,7 +18,7 @@ import type { Key, Lang } from '../../i18n';
 import { IconChevron, IconClock, IconPlus } from '../../icons';
 import { Problem, Spinner } from '../Common';
 import { nameAmong } from '../../names';
-import { activeRun } from '../../scheduleNotes';
+import { activeRun, shownAs, watchStartBlocked } from '../../scheduleNotes';
 import { Header } from '../chat/Chat';
 import { ComposerFile } from '../chat/Images';
 import { confirmSchedule } from '../../store/schedules';
@@ -61,8 +61,9 @@ function scheduleDot(s: ScheduleView): string {
   if (last?.outcome === 'running') return 'starting';
   if (last?.outcome === 'waiting') return 'starting still';
   if (s.proposed) return 'starting still';
+  if (shownAs(s) === 'attention') return 'error';
   if (!s.on) return 'stopped';
-  return last?.outcome === 'failed' ? 'error' : 'ready';
+  return 'ready';
 }
 
 /** Where the schedule stands, in a few words. */
@@ -75,6 +76,7 @@ function standing(t: T, lang: Lang, s: ScheduleView): string {
     return current.nextCheck ? t('scheduleWatchNext', { at: shown(lang, current.nextCheck, false) }) : t('scheduleWatchChecking');
   }
   if (s.proposed) return t('scheduleProposed');
+  if (shownAs(s) === 'completed') return t('runDone');
   if (!s.on) return t('scheduleOff');
   // Due already, it waits for the member to be at the computer.
   if (s.rule.kind === 'firstuse' && s.next && Date.parse(s.next) <= Date.now()) return t('scheduleFirstUseDue');
@@ -98,7 +100,7 @@ const reasons: Record<string, Key> = {
 /** The schedule shown: the one picked, else the first, else the form of a new one. */
 function shownId(picked: string, list: ScheduleView[]): string {
   if (picked === 'new' || list.some((s) => s.id === picked)) return picked;
-  return list[0]?.id ?? 'new';
+  return list.find((s) => shownAs(s) !== 'completed')?.id ?? list[0]?.id ?? 'new';
 }
 
 // --- the list column ---
@@ -110,6 +112,14 @@ export function SchedulesPane() {
   const picked = useStore((s) => s.schedule);
   const list = listing.data?.schedules ?? [];
   const open = shownId(picked, list);
+  const completed = list.filter((s) => shownAs(s) === 'completed');
+  const row = (s: ScheduleView) => (
+    <div key={s.id} className={`nav-row${open === s.id ? ' open' : ''}`} data-schedule={s.id} onClick={() => openSchedule(s.id)}>
+      <span className={`dot ${scheduleDot(s)}`} />
+      <span className="agent-name" title={s.name}>{s.name}</span>
+      {s.next && !activeRun(s) && <span className="nav-meta">{shown(lang, s.next)}</span>}
+    </div>
+  );
   return (
     <aside className="pane">
       <div className="pane-head">
@@ -120,13 +130,13 @@ export function SchedulesPane() {
         </button>
       </div>
       <div className="side-scroll padded">
-        {list.map((s) => (
-          <div key={s.id} className={`nav-row${open === s.id ? ' open' : ''}`} data-schedule={s.id} onClick={() => openSchedule(s.id)}>
-            <span className={`dot ${scheduleDot(s)}`} />
-            <span className="agent-name" title={s.name}>{s.name}</span>
-            {s.next && !activeRun(s) && <span className="nav-meta">{shown(lang, s.next)}</span>}
-          </div>
-        ))}
+        {list.filter((s) => shownAs(s) !== 'completed').map(row)}
+        {completed.length > 0 && (
+          <details open={completed.some((s) => s.id === open)} className="schedules-completed">
+            <summary className="session-group flat">{t('schedulesCompleted', { count: String(completed.length) })}</summary>
+            {completed.map(row)}
+          </details>
+        )}
         {open === 'new' && (
           <div className="nav-row open" data-schedule="new">
             <IconPlus size={14} />
@@ -214,7 +224,8 @@ function ScheduleHead({ schedule: s }: { schedule: ScheduleView }) {
             </button>
             <button
               type="button" role="switch" aria-checked={s.on} aria-label={t('enabled')} className="toggle" data-action="schedule-switch"
-              disabled={switching} onClick={() => void flip()}
+              disabled={switching || (watch && watchStartBlocked(s))}
+              title={watch && watchStartBlocked(s) ? t('scheduleRunGoing') : undefined} onClick={() => void flip()}
             />
           </>
         )}
@@ -418,7 +429,9 @@ function ScheduleForm({ schedule }: { schedule?: ScheduleView }) {
   const edited = !!schedule && same(draft) !== same(inputOf(schedule));
   // A proposal saved from the form is confirmed as it reads there.
   const changed = !schedule || schedule.proposed || edited;
-  const problem = problemOf(schedule ? { ...draft, on: schedule.on } : draft, managed, forApp);
+  const problem = watch && schedule && (schedule.on || schedule.proposed) && watchStartBlocked(schedule)
+    ? 'scheduleRunGoing'
+    : problemOf(schedule ? { ...draft, on: schedule.on } : draft, managed, forApp);
   const agentList = schedule && schedule.agent && !managed.includes(schedule.agent) ? [...managed, schedule.agent] : managed;
   const app = apps.data?.find((a) => a.id === draft.app);
   const task = app?.tasks.find((x) => x.id === draft.task);
